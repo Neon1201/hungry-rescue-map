@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { MapView } from "./components/MapView";
 import { RestaurantSheet } from "./components/RestaurantSheet";
 import { DEFAULT_DEMO_CENTER, buildMockRestaurants } from "./data/mockRestaurants";
@@ -17,17 +17,31 @@ function withinSearch(restaurant: RestaurantWithPrediction, keyword: string): bo
   );
 }
 
+function waitLabel(waitTimeMin: number): string {
+  if (waitTimeMin <= 15) {
+    return "Low";
+  }
+  if (waitTimeMin <= 30) {
+    return "Medium";
+  }
+  return "High";
+}
+
 export default function App() {
   const [center, setCenter] = useState<Coordinates>(DEFAULT_DEMO_CENTER);
   const [searchKeyword, setSearchKeyword] = useState("");
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<string | null>(null);
+  const [sheetState, setSheetState] = useState<"peek" | "half" | "full">("peek");
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStartY = useRef<number | null>(null);
+  const dragStartOffset = useRef(0);
+  const [dragOffset, setDragOffset] = useState(0);
 
   useEffect(() => {
     if (!("geolocation" in navigator)) {
       return;
     }
 
-    // Location permission failures should never block the map; the app keeps a fixed demo center.
     navigator.geolocation.getCurrentPosition(
       (position) => {
         setCenter({
@@ -68,8 +82,48 @@ export default function App() {
     }
   }, [filteredRestaurants, selectedRestaurantId]);
 
+  const selected = filteredRestaurants.find((restaurant) => restaurant.id === selectedRestaurantId) ?? filteredRestaurants[0];
+
+  const baseOffset = sheetState === "peek" ? 78 : sheetState === "half" ? 380 : 740;
+  const mobileTranslateY = `translateY(calc(100% - ${baseOffset}px + ${dragOffset}px))`;
+
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    dragStartY.current = event.clientY;
+    dragStartOffset.current = 0;
+    setDragOffset(0);
+    setIsDragging(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (!isDragging || dragStartY.current === null) {
+      return;
+    }
+    const delta = event.clientY - dragStartY.current;
+    setDragOffset(delta);
+    dragStartOffset.current = delta;
+  };
+
+  const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    if (!isDragging) {
+      return;
+    }
+    event.currentTarget.releasePointerCapture(event.pointerId);
+    setIsDragging(false);
+    const delta = dragStartOffset.current;
+    setDragOffset(0);
+    if (delta < -120) {
+      setSheetState((prev) => (prev === "peek" ? "half" : "full"));
+      return;
+    }
+    if (delta > 120) {
+      setSheetState((prev) => (prev === "full" ? "half" : "peek"));
+      return;
+    }
+  };
+
   return (
-    <div className="relative h-dvh w-full overflow-hidden bg-slate-50 text-slate-900">
+    <div className="relative h-dvh w-full overflow-hidden bg-slate-100 text-slate-900">
       <div className="absolute inset-0">
         <MapView
           center={center}
@@ -79,33 +133,102 @@ export default function App() {
         />
       </div>
 
-      <header className="pointer-events-none absolute left-0 right-0 top-0 z-[1001] p-4">
-        <div className="pointer-events-auto mx-auto max-w-3xl rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h1 className="text-lg font-bold">Hungry Rescue Map</h1>
-              <p className="text-sm text-slate-600">Find nearby restaurants and estimate your wait before ordering.</p>
-            </div>
-            <span className="text-xs font-semibold uppercase text-slate-500">MVP Demo</span>
-          </div>
+      <aside className="absolute left-4 top-4 bottom-4 z-[1001] hidden w-[370px] rounded-[28px] border border-white/50 bg-white/85 p-4 shadow-2xl backdrop-blur lg:flex lg:flex-col">
+        <div className="mb-4">
+          <h1 className="text-[32px] font-bold tracking-tight text-slate-900">Hungry Rescue</h1>
+          <p className="text-sm text-slate-500">Find restaurants. Skip the wait.</p>
+        </div>
+        <div className="mb-3 flex items-center justify-between">
+          <p className="text-sm text-slate-500">Sort by</p>
+          <button type="button" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700">
+            Recommended
+          </button>
+        </div>
+        <div className="min-h-0 flex-1">
+          <RestaurantSheet
+            restaurants={filteredRestaurants}
+            selectedRestaurantId={selectedRestaurantId}
+            onSelectRestaurant={setSelectedRestaurantId}
+          />
+        </div>
+      </aside>
 
-          <label className="mt-3 block">
+      <header className="absolute left-1/2 top-3 z-[1001] -translate-x-1/2">
+        <div className="flex max-w-[calc(100vw-1.5rem)] items-center gap-2 overflow-x-auto rounded-full border border-white/60 bg-white/90 p-2 shadow-lg backdrop-blur sm:max-w-[calc(100vw-2rem)]">
+          <label className="min-w-[170px]">
             <span className="sr-only">Search restaurants</span>
             <input
               value={searchKeyword}
               onChange={(event) => setSearchKeyword(event.target.value)}
-              placeholder="Search restaurants or categories"
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none ring-sky-200 transition focus:border-sky-400 focus:ring-4"
+              placeholder="Search"
+              className="w-full rounded-full border border-slate-200 bg-white px-3 py-2 text-sm outline-none ring-sky-200 transition focus:border-sky-300 focus:ring-4"
             />
           </label>
+          {["All Cuisines", "Open Now", "Any Wait Time", "More Filters"].map((label) => (
+            <button key={label} type="button" className="shrink-0 rounded-full px-3 py-2 text-sm text-slate-700 hover:bg-slate-100">
+              {label}
+            </button>
+          ))}
         </div>
       </header>
 
-      <RestaurantSheet
-        restaurants={filteredRestaurants}
-        selectedRestaurantId={selectedRestaurantId}
-        onSelectRestaurant={setSelectedRestaurantId}
-      />
+      <section className="absolute right-4 top-24 z-[1001] hidden w-[280px] rounded-3xl border border-white/60 bg-white/90 p-5 shadow-xl backdrop-blur lg:block">
+        <h2 className="text-2xl font-bold text-slate-900">Predicted Wait Time</h2>
+        <div className="mt-4 space-y-3 text-sm">
+          <div className="flex items-center justify-between">
+            <span className="font-medium text-slate-600">Low</span>
+            <span className="font-semibold text-slate-900">0-15 min</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="font-medium text-slate-600">Medium</span>
+            <span className="font-semibold text-slate-900">15-30 min</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="font-medium text-slate-600">High</span>
+            <span className="font-semibold text-slate-900">30+ min</span>
+          </div>
+        </div>
+        <p className="mt-5 border-t border-slate-200 pt-3 text-xs text-slate-500">
+          Updated just now
+          {selected ? ` - ${waitLabel(selected.prediction.waitTimeRange[1])}` : ""}
+        </p>
+      </section>
+
+      <div className="absolute bottom-20 right-4 z-[1001] hidden flex-col gap-3 lg:flex">
+        <button type="button" className="h-12 w-12 rounded-2xl border border-white/60 bg-white/90 text-xl shadow-lg">
+          +
+        </button>
+        <button type="button" className="h-12 w-12 rounded-2xl border border-white/60 bg-white/90 text-xl shadow-lg">
+          -
+        </button>
+      </div>
+
+      <section className="absolute bottom-4 left-1/2 z-[1001] hidden -translate-x-1/2 rounded-3xl border border-white/60 bg-white/90 px-6 py-4 shadow-xl backdrop-blur lg:flex lg:items-center lg:gap-8">
+        <p className="text-sm text-slate-700">18°C - Light rain</p>
+        <p className="text-sm text-slate-700">Moderate traffic</p>
+        <p className="text-sm text-slate-700">Dinner Peak 5 PM - 8 PM</p>
+      </section>
+
+      <div className="absolute inset-x-3 bottom-0 top-[76px] z-[1001] lg:hidden pointer-events-none">
+        <div
+          className="pointer-events-auto h-full touch-none"
+          style={{ transform: mobileTranslateY, transition: isDragging ? "none" : "transform 220ms ease-out" }}
+        >
+          <div
+            className="mx-auto mb-1 h-1.5 w-12 rounded-full bg-slate-300"
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+          />
+          <div className="h-[calc(100%-10px)] rounded-t-3xl border border-white/70 bg-white/95 p-3 shadow-2xl backdrop-blur">
+            <RestaurantSheet
+              restaurants={filteredRestaurants}
+              selectedRestaurantId={selectedRestaurantId}
+              onSelectRestaurant={setSelectedRestaurantId}
+            />
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,5 +1,4 @@
-import type { RestaurantWithPrediction } from "../types";
-import { PredictionSummary } from "./PredictionSummary";
+import type { BusynessLevel, RestaurantWithPrediction } from "../types";
 
 type RestaurantSheetProps = {
   restaurants: RestaurantWithPrediction[];
@@ -8,79 +7,84 @@ type RestaurantSheetProps = {
 };
 
 function formatDistance(distanceMeters: number): string {
-  if (distanceMeters >= 1000) {
-    return `${(distanceMeters / 1000).toFixed(1)} km`;
-  }
-  return `${distanceMeters} m`;
+  return `${(distanceMeters / 1000).toFixed(1)} mi`;
 }
 
-function formatUpdatedTime(lastUpdatedAt: string): string {
-  return new Intl.DateTimeFormat("en-US", {
-    hour: "numeric",
-    minute: "2-digit"
-  }).format(new Date(lastUpdatedAt));
+function levelTone(level: BusynessLevel): string {
+  if (level === "high") {
+    return "text-orange-500";
+  }
+  if (level === "medium") {
+    return "text-amber-500";
+  }
+  return "text-emerald-500";
+}
+
+function thumbnailStyle(id: string): string {
+  const styles = [
+    "from-amber-400 to-orange-500",
+    "from-sky-400 to-indigo-500",
+    "from-emerald-400 to-teal-500",
+    "from-red-400 to-rose-500",
+    "from-violet-400 to-fuchsia-500"
+  ];
+  const idx = id.charCodeAt(id.length - 1) % styles.length;
+  return styles[idx];
 }
 
 export function RestaurantSheet({ restaurants, selectedRestaurantId, onSelectRestaurant }: RestaurantSheetProps) {
-  const selectedRestaurant = restaurants.find((restaurant) => restaurant.id === selectedRestaurantId) ?? restaurants[0];
-
   return (
-    <aside className="absolute bottom-0 left-0 right-0 z-[1000] max-h-[48vh] rounded-t-2xl border border-slate-200 bg-slate-50/95 shadow-2xl backdrop-blur lg:bottom-4 lg:left-auto lg:right-4 lg:top-24 lg:max-h-none lg:w-[430px] lg:rounded-2xl">
-      <div className="grid h-full grid-rows-[minmax(150px,42%)_1fr] lg:grid-rows-[46%_54%]">
-        <section className="overflow-y-auto border-b border-slate-200 p-3">
-          <h2 className="text-sm font-semibold tracking-wide text-slate-700">Nearby Restaurants</h2>
-          <ul className="mt-3 space-y-2">
-            {restaurants.map((restaurant) => {
-              const isActive = restaurant.id === selectedRestaurant?.id;
-              return (
-                <li key={restaurant.id}>
-                  <button
-                    type="button"
-                    onClick={() => onSelectRestaurant(restaurant.id)}
-                    className={`w-full rounded-xl border p-3 text-left transition ${
-                      isActive ? "border-sky-400 bg-sky-50" : "border-slate-200 bg-white hover:border-slate-300"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="font-semibold text-slate-900">{restaurant.name}</p>
-                      <span className={`text-xs font-semibold ${restaurant.isOpen ? "text-emerald-600" : "text-slate-500"}`}>
-                        {restaurant.isOpen ? "Open" : "Closed"}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-slate-500">
-                      {restaurant.category} · {formatDistance(restaurant.distanceMeters)} · Rating {restaurant.rating.toFixed(1)}
-                    </p>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+    <section className="h-full rounded-[24px] border border-slate-200/80 bg-white/95 p-3 shadow-2xl backdrop-blur">
+      <div className="space-y-3 overflow-y-auto pr-1 h-full">
+        {restaurants.map((restaurant) => {
+          const isActive = restaurant.id === selectedRestaurantId;
+          const wait = restaurant.prediction.waitTimeRange;
+          const orders = restaurant.prediction.ordersAheadRange;
 
-        <section className="overflow-y-auto p-3">
-          {selectedRestaurant ? (
-            <div className="space-y-3">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">{selectedRestaurant.name}</h2>
-                <p className="text-sm text-slate-600">
-                  Last updated at {formatUpdatedTime(selectedRestaurant.lastUpdatedAt)} · {selectedRestaurant.category}
-                </p>
+          return (
+            <button
+              key={restaurant.id}
+              type="button"
+              onClick={() => onSelectRestaurant(restaurant.id)}
+              className={`w-full rounded-2xl border p-2.5 text-left transition ${
+                isActive ? "border-sky-300 bg-sky-50" : "border-slate-200 bg-white hover:border-slate-300"
+              }`}
+            >
+              <div className="flex gap-3">
+                <div className={`h-20 w-20 shrink-0 rounded-xl bg-gradient-to-br ${thumbnailStyle(restaurant.id)}`} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="truncate text-base font-semibold text-slate-900">{restaurant.name}</p>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${restaurant.isOpen ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
+                      {restaurant.isOpen ? "Open" : "Closed"}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {restaurant.category} - {formatDistance(restaurant.distanceMeters)} - Rating {restaurant.rating.toFixed(1)}
+                  </p>
+                  <div className="mt-2 flex items-end justify-between">
+                    <div>
+                      <p className={`text-2xl font-bold leading-none ${levelTone(restaurant.prediction.busynessLevel)}`}>
+                        {restaurant.prediction.busynessLevel[0].toUpperCase() + restaurant.prediction.busynessLevel.slice(1)}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {orders[0]}-{orders[1]} orders ahead
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-3xl font-bold tracking-tight text-slate-900">{wait[0]}-{wait[1]}</p>
+                      <p className="text-xs text-slate-500">min wait</p>
+                    </div>
+                  </div>
+                </div>
               </div>
-              <PredictionSummary prediction={selectedRestaurant.prediction} />
-              <div className="rounded-xl border border-slate-200 bg-white p-3">
-                <h3 className="text-sm font-semibold tracking-wide text-slate-700">Signals</h3>
-                <ul className="mt-2 space-y-1 text-sm text-slate-700">
-                  {selectedRestaurant.prediction.factors.map((factor) => (
-                    <li key={factor}>• {factor}</li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          ) : (
-            <p className="text-sm text-slate-600">No restaurant selected.</p>
-          )}
-        </section>
+            </button>
+          );
+        })}
+        <button type="button" className="w-full rounded-xl border border-dashed border-slate-300 py-2 text-sm font-semibold text-sky-600">
+          Show more restaurants
+        </button>
       </div>
-    </aside>
+    </section>
   );
 }
