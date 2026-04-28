@@ -3,7 +3,9 @@ import { MapView } from "./components/MapView";
 import { RestaurantSheet } from "./components/RestaurantSheet";
 import { DEFAULT_DEMO_CENTER, buildMockRestaurants } from "./data/mockRestaurants";
 import { buildPrediction } from "./services/predictionService";
-import type { Coordinates, RestaurantWithPrediction } from "./types";
+import { fetchNearbyRestaurants } from "./services/restaurantService";
+import { fetchCurrentWeather } from "./services/weatherService";
+import type { Coordinates, Restaurant, RestaurantWithPrediction } from "./types";
 
 function withinSearch(restaurant: RestaurantWithPrediction, keyword: string): boolean {
   if (!keyword) {
@@ -29,6 +31,8 @@ function waitLabel(waitTimeMin: number): string {
 
 export default function App() {
   const [center, setCenter] = useState<Coordinates>(DEFAULT_DEMO_CENTER);
+  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
+  const [weatherLabel, setWeatherLabel] = useState("18°C - Light rain");
   const [searchKeyword, setSearchKeyword] = useState("");
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<string | null>(null);
   const [sheetState, setSheetState] = useState<"peek" | "half" | "full">("peek");
@@ -59,16 +63,63 @@ export default function App() {
     );
   }, []);
 
-  const restaurants = useMemo<RestaurantWithPrediction[]>(() => {
-    return buildMockRestaurants(center).map((restaurant) => ({
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadRestaurants() {
+      try {
+        const liveRestaurants = await fetchNearbyRestaurants(center);
+        if (!cancelled && liveRestaurants.length > 0) {
+          setRestaurants(liveRestaurants);
+          return;
+        }
+      } catch {
+        // Fall back to local demo data when network/API is unavailable.
+      }
+
+      if (!cancelled) {
+        setRestaurants(buildMockRestaurants(center));
+      }
+    }
+
+    void loadRestaurants();
+    return () => {
+      cancelled = true;
+    };
+  }, [center]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadWeather() {
+      try {
+        const currentWeather = await fetchCurrentWeather(center);
+        if (!cancelled) {
+          setWeatherLabel(`${currentWeather.temperatureC}°C - ${currentWeather.summary}`);
+        }
+      } catch {
+        if (!cancelled) {
+          setWeatherLabel("18°C - Light rain");
+        }
+      }
+    }
+
+    void loadWeather();
+    return () => {
+      cancelled = true;
+    };
+  }, [center]);
+
+  const restaurantsWithPrediction = useMemo<RestaurantWithPrediction[]>(() => {
+    return restaurants.map((restaurant) => ({
       ...restaurant,
       prediction: buildPrediction(restaurant)
     }));
-  }, [center]);
+  }, [restaurants]);
 
   const filteredRestaurants = useMemo(() => {
-    return restaurants.filter((restaurant) => withinSearch(restaurant, searchKeyword));
-  }, [restaurants, searchKeyword]);
+    return restaurantsWithPrediction.filter((restaurant) => withinSearch(restaurant, searchKeyword));
+  }, [restaurantsWithPrediction, searchKeyword]);
 
   useEffect(() => {
     if (filteredRestaurants.length === 0) {
@@ -204,7 +255,7 @@ export default function App() {
       </div>
 
       <section className="absolute bottom-4 left-1/2 z-[1001] hidden -translate-x-1/2 rounded-3xl border border-white/60 bg-white/90 px-6 py-4 shadow-xl backdrop-blur lg:flex lg:items-center lg:gap-8">
-        <p className="text-sm text-slate-700">18°C - Light rain</p>
+        <p className="text-sm text-slate-700">{weatherLabel}</p>
         <p className="text-sm text-slate-700">Moderate traffic</p>
         <p className="text-sm text-slate-700">Dinner Peak 5 PM - 8 PM</p>
       </section>
@@ -215,11 +266,13 @@ export default function App() {
           style={{ transform: mobileTranslateY, transition: isDragging ? "none" : "transform 220ms ease-out" }}
         >
           <div
-            className="mx-auto mb-1 h-1.5 w-12 rounded-full bg-slate-300"
+            className="mx-auto mb-0.5 flex h-8 w-full max-w-[220px] items-center justify-center"
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
-          />
+          >
+            <div className="h-1.5 w-28 rounded-full bg-slate-400/80 shadow-[0_1px_1px_rgba(15,23,42,0.12)]" />
+          </div>
           <div className="h-[calc(100%-10px)] rounded-t-3xl border border-white/70 bg-white/95 p-3 shadow-2xl backdrop-blur">
             <RestaurantSheet
               restaurants={filteredRestaurants}
