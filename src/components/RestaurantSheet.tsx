@@ -51,7 +51,16 @@ export function RestaurantSheet({ restaurants, selectedRestaurantId, onSelectRes
               }`}
             >
               <div className="flex gap-3">
-                <div className={`h-20 w-20 shrink-0 rounded-xl bg-gradient-to-br ${thumbnailStyle(restaurant.id)}`} />
+                {restaurant.imageUrl ? (
+                  <img
+                    src={restaurant.imageUrl}
+                    alt={restaurant.name}
+                    loading="lazy"
+                    className="h-20 w-20 shrink-0 rounded-xl object-cover"
+                  />
+                ) : (
+                  <div className={`h-20 w-20 shrink-0 rounded-xl bg-gradient-to-br ${thumbnailStyle(restaurant.id)}`} />
+                )}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
                     <p className="truncate text-base font-semibold text-slate-900">{restaurant.name}</p>

@@ -20,7 +20,19 @@ type FoursquareSearchResponse = {
   };
 };
 
+type FoursquarePhotoResponse = {
+  response?: {
+    photos?: {
+      items?: Array<{
+        prefix?: string;
+        suffix?: string;
+      }>;
+    };
+  };
+};
+
 const FOURSQUARE_ENDPOINT = "https://api.foursquare.com/v2/venues/search";
+const FOURSQUARE_VENUE_ENDPOINT = "https://api.foursquare.com/v2/venues";
 const DEFAULT_RADIUS_METERS = 1_500;
 const MAX_RESULTS = 30;
 const DEFAULT_VERSION_DATE = "20260428";
@@ -49,7 +61,7 @@ function toCategory(categories: FoursquareVenue["categories"]): string {
   return primary?.shortName?.trim() || primary?.name?.trim() || "Restaurant";
 }
 
-function toRestaurant(center: Coordinates, venue: FoursquareVenue, nowIso: string): Restaurant | null {
+function toRestaurant(center: Coordinates, venue: FoursquareVenue, nowIso: string, imageUrl?: string): Restaurant | null {
   const name = venue.name?.trim();
   const lat = venue.location?.lat;
   const lng = venue.location?.lng;
@@ -64,6 +76,7 @@ function toRestaurant(center: Coordinates, venue: FoursquareVenue, nowIso: strin
     category: toCategory(venue.categories),
     position,
     distanceMeters: venue.location?.distance ?? distanceMeters(center, position),
+    imageUrl,
     // Venue Search does not reliably expose open status here. Treat unknown as open for MVP.
     isOpen: true,
     rating: 4.0,
@@ -79,6 +92,31 @@ function getFoursquareCredentials(): { clientId: string; clientSecret: string } 
   }
 
   return { clientId, clientSecret };
+}
+
+async function fetchVenuePhotoUrl(
+  venueId: string,
+  clientId: string,
+  clientSecret: string
+): Promise<string | undefined> {
+  const url = new URL(`${FOURSQUARE_VENUE_ENDPOINT}/${venueId}/photos`);
+  url.searchParams.set("limit", "1");
+  url.searchParams.set("client_id", clientId);
+  url.searchParams.set("client_secret", clientSecret);
+  url.searchParams.set("v", DEFAULT_VERSION_DATE);
+
+  const response = await fetch(url.toString(), { method: "GET" });
+  if (!response.ok) {
+    return undefined;
+  }
+
+  const data = (await response.json()) as FoursquarePhotoResponse;
+  const item = data.response?.photos?.items?.[0];
+  if (!item?.prefix || !item?.suffix) {
+    return undefined;
+  }
+
+  return `${item.prefix}300x300${item.suffix}`;
 }
 
 export async function fetchNearbyRestaurants(center: Coordinates, radiusMeters = DEFAULT_RADIUS_METERS): Promise<Restaurant[]> {
@@ -102,9 +140,15 @@ export async function fetchNearbyRestaurants(center: Coordinates, radiusMeters =
   const data = (await response.json()) as FoursquareSearchResponse;
   const nowIso = new Date().toISOString();
   const venues = data.response?.venues ?? [];
+  // Fetch one image per venue; on any failure we still return venue data without image.
+  const restaurants = await Promise.all(
+    venues.map(async (venue) => {
+      const imageUrl = await fetchVenuePhotoUrl(venue.id, clientId, clientSecret);
+      return toRestaurant(center, venue, nowIso, imageUrl);
+    })
+  );
 
-  return venues
-    .map((venue) => toRestaurant(center, venue, nowIso))
+  return restaurants
     .filter((item): item is Restaurant => item !== null)
     .sort((a, b) => a.distanceMeters - b.distanceMeters)
     .slice(0, MAX_RESULTS);

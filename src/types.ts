@@ -11,6 +11,7 @@ export type Restaurant = {
   category: string;
   position: Coordinates;
   distanceMeters: number;
+  imageUrl?: string;
   isOpen: boolean;
   rating: number;
   lastUpdatedAt: string;
