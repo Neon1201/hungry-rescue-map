@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+:root {
+  font-family: "Nunito Sans", "Segoe UI", sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
