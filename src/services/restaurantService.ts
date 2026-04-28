@@ -1,24 +1,29 @@
 import type { Coordinates, Restaurant } from "../types";
 
-type OverpassElement = {
-  id: number;
-  lat: number;
-  lon: number;
-  tags?: {
+type FoursquareVenue = {
+  id: string;
+  name: string;
+  location?: {
+    lat?: number;
+    lng?: number;
+    distance?: number;
+  };
+  categories?: Array<{
+    shortName?: string;
     name?: string;
-    amenity?: string;
-    cuisine?: string;
-    opening_hours?: string;
+  }>;
+};
+
+type FoursquareSearchResponse = {
+  response?: {
+    venues?: FoursquareVenue[];
   };
 };
 
-type OverpassResponse = {
-  elements: OverpassElement[];
-};
-
-const OVERPASS_ENDPOINT = "https://overpass-api.de/api/interpreter";
+const FOURSQUARE_ENDPOINT = "https://api.foursquare.com/v2/venues/search";
 const DEFAULT_RADIUS_METERS = 1_500;
 const MAX_RESULTS = 30;
+const DEFAULT_VERSION_DATE = "20260428";
 
 function toRadians(value: number): number {
   return (value * Math.PI) / 180;
@@ -39,72 +44,67 @@ function distanceMeters(from: Coordinates, to: Coordinates): number {
   return Math.round(earthRadius * c);
 }
 
-function toCategory(tags: OverpassElement["tags"]): string {
-  const cuisine = tags?.cuisine?.split(";")[0]?.trim();
-  if (cuisine) {
-    return cuisine
-      .split("_")
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-      .join(" ");
-  }
-
-  switch (tags?.amenity) {
-    case "fast_food":
-      return "Fast Food";
-    case "cafe":
-      return "Cafe";
-    default:
-      return "Restaurant";
-  }
+function toCategory(categories: FoursquareVenue["categories"]): string {
+  const primary = categories?.[0];
+  return primary?.shortName?.trim() || primary?.name?.trim() || "Restaurant";
 }
 
-function toRestaurant(center: Coordinates, element: OverpassElement, nowIso: string): Restaurant | null {
-  const name = element.tags?.name?.trim();
-  if (!name) {
+function toRestaurant(center: Coordinates, venue: FoursquareVenue, nowIso: string): Restaurant | null {
+  const name = venue.name?.trim();
+  const lat = venue.location?.lat;
+  const lng = venue.location?.lng;
+  if (!name || typeof lat !== "number" || typeof lng !== "number") {
     return null;
   }
 
-  const position = { lat: element.lat, lng: element.lon };
+  const position = { lat, lng };
   return {
-    id: `osm-${element.id}`,
+    id: `fsq-${venue.id}`,
     name,
-    category: toCategory(element.tags),
+    category: toCategory(venue.categories),
     position,
-    distanceMeters: distanceMeters(center, position),
-    // Overpass opening_hours parsing is complex. Treat unknown as open for MVP.
+    distanceMeters: venue.location?.distance ?? distanceMeters(center, position),
+    // Venue Search does not reliably expose open status here. Treat unknown as open for MVP.
     isOpen: true,
     rating: 4.0,
     lastUpdatedAt: nowIso
   };
 }
 
-function buildQuery(center: Coordinates, radiusMeters: number): string {
-  return `
-[out:json][timeout:25];
-(
-  node["amenity"~"restaurant|fast_food|cafe"](around:${radiusMeters},${center.lat},${center.lng});
-);
-out body;
-`;
+function getFoursquareCredentials(): { clientId: string; clientSecret: string } {
+  const clientId = import.meta.env.VITE_FOURSQUARE_CLIENT_ID?.trim();
+  const clientSecret = import.meta.env.VITE_FOURSQUARE_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) {
+    throw new Error("Missing Foursquare credentials. Set VITE_FOURSQUARE_CLIENT_ID and VITE_FOURSQUARE_CLIENT_SECRET.");
+  }
+
+  return { clientId, clientSecret };
 }
 
 export async function fetchNearbyRestaurants(center: Coordinates, radiusMeters = DEFAULT_RADIUS_METERS): Promise<Restaurant[]> {
-  const query = buildQuery(center, radiusMeters);
-  const response = await fetch(OVERPASS_ENDPOINT, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-    body: `data=${encodeURIComponent(query)}`
-  });
+  const { clientId, clientSecret } = getFoursquareCredentials();
+  const url = new URL(FOURSQUARE_ENDPOINT);
+  url.searchParams.set("ll", `${center.lat},${center.lng}`);
+  url.searchParams.set("intent", "browse");
+  url.searchParams.set("radius", String(radiusMeters));
+  url.searchParams.set("limit", String(MAX_RESULTS));
+  url.searchParams.set("categoryId", "4d4b7105d754a06374d81259");
+  url.searchParams.set("client_id", clientId);
+  url.searchParams.set("client_secret", clientSecret);
+  url.searchParams.set("v", DEFAULT_VERSION_DATE);
+
+  const response = await fetch(url.toString(), { method: "GET" });
 
   if (!response.ok) {
-    throw new Error(`Overpass request failed: ${response.status}`);
+    throw new Error(`Foursquare request failed: ${response.status}`);
   }
 
-  const data = (await response.json()) as OverpassResponse;
+  const data = (await response.json()) as FoursquareSearchResponse;
   const nowIso = new Date().toISOString();
+  const venues = data.response?.venues ?? [];
 
-  return data.elements
-    .map((element) => toRestaurant(center, element, nowIso))
+  return venues
+    .map((venue) => toRestaurant(center, venue, nowIso))
     .filter((item): item is Restaurant => item !== null)
     .sort((a, b) => a.distanceMeters - b.distanceMeters)
     .slice(0, MAX_RESULTS);

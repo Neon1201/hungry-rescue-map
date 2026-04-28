@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { MapView } from "./components/MapView";
 import { RestaurantSheet } from "./components/RestaurantSheet";
-import { DEFAULT_DEMO_CENTER, buildMockRestaurants } from "./data/mockRestaurants";
 import { buildPrediction } from "./services/predictionService";
 import { fetchNearbyRestaurants } from "./services/restaurantService";
 import { fetchCurrentWeather } from "./services/weatherService";
 import type { Coordinates, Restaurant, RestaurantWithPrediction } from "./types";
+
+const DEFAULT_MAP_CENTER: Coordinates = {
+  lat: 37.7749,
+  lng: -122.4194
+};
 
 function withinSearch(restaurant: RestaurantWithPrediction, keyword: string): boolean {
   if (!keyword) {
@@ -30,7 +34,7 @@ function waitLabel(waitTimeMin: number): string {
 }
 
 export default function App() {
-  const [center, setCenter] = useState<Coordinates>(DEFAULT_DEMO_CENTER);
+  const [center, setCenter] = useState<Coordinates>(DEFAULT_MAP_CENTER);
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [weatherLabel, setWeatherLabel] = useState("18°C - Light rain");
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -54,7 +58,7 @@ export default function App() {
         });
       },
       () => {
-        setCenter(DEFAULT_DEMO_CENTER);
+        setCenter(DEFAULT_MAP_CENTER);
       },
       {
         enableHighAccuracy: false,
@@ -69,16 +73,11 @@ export default function App() {
     async function loadRestaurants() {
       try {
         const liveRestaurants = await fetchNearbyRestaurants(center);
-        if (!cancelled && liveRestaurants.length > 0) {
+        if (!cancelled) {
           setRestaurants(liveRestaurants);
-          return;
         }
-      } catch {
-        // Fall back to local demo data when network/API is unavailable.
-      }
-
-      if (!cancelled) {
-        setRestaurants(buildMockRestaurants(center));
+      } catch (error) {
+        console.error("Failed to load Foursquare restaurants:", error);
       }
     }
 
