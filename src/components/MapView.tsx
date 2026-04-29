@@ -204,7 +204,7 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markersRef = useRef<MapLibreMarker[]>([]);
-  const [is3D, setIs3D] = useState(true);
+  const [is3D, setIs3D] = useState(false);
   const styleUrl = getTomTomStyleUrl();
 
   useEffect(() => {
@@ -217,15 +217,14 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
       style: styleUrl,
       center: [center.lng, center.lat],
       zoom: 14,
-      pitch: 55,
-      bearing: -15,
+      pitch: is3D ? 55 : 0,
+      bearing: is3D ? -15 : 0,
       maxPitch: 85,
       attributionControl: false
     });
 
     mapRef.current = map;
     map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-left");
-    map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "bottom-right");
 
     map.on("load", () => {
       updateCenterCircle(map, center);
@@ -314,9 +313,9 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
       <button
         type="button"
         onClick={() => setIs3D((prev) => !prev)}
-        className="absolute right-3 bottom-20 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-md hover:bg-slate-50"
+        className="absolute right-3 bottom-6 rounded-full border border-slate-200 bg-white/95 px-4 py-2 text-xs font-semibold tracking-wide text-slate-700 shadow-sm backdrop-blur hover:bg-white"
       >
-        {is3D ? "Switch to 2D" : "Switch to 3D"}
+        {is3D ? "2D" : "3D"}
       </button>
     </div>
   );
