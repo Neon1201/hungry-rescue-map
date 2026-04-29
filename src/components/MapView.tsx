@@ -172,7 +172,6 @@ function normalizeTomTomBuildingLayer(map: MapLibreMap): void {
 function applyMapMode(map: MapLibreMap, is3D: boolean): void {
   map.easeTo({
     pitch: is3D ? 55 : 0,
-    bearing: is3D ? -15 : 0,
     duration: 350
   });
 
@@ -204,7 +203,7 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markersRef = useRef<MapLibreMarker[]>([]);
-  const [is3D, setIs3D] = useState(false);
+  const [is3D, setIs3D] = useState(true);
   const styleUrl = getTomTomStyleUrl();
   const controlButtonClass =
     "flex h-10 w-10 items-center justify-center text-sm font-medium text-[#3b3d45] transition hover:bg-[#f1f2f3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#2264d6]";
@@ -241,7 +240,7 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
       map.remove();
       mapRef.current = null;
     };
-  }, [center, is3D, styleUrl]);
+  }, [styleUrl]);
 
   useEffect(() => {
     const map = mapRef.current;
