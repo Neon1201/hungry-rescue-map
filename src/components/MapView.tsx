@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import maplibregl, { type Map as MapLibreMap, type Marker as MapLibreMarker } from "maplibre-gl";
 import type { Coordinates, RestaurantWithPrediction } from "../types";
 
@@ -13,6 +13,14 @@ const CENTER_SOURCE_ID = "center-source";
 const CENTER_FILL_LAYER_ID = "center-fill-layer";
 const CENTER_OUTLINE_LAYER_ID = "center-outline-layer";
 const CENTER_RADIUS_METERS = 120;
+const BUILDING_EXTRUSION_LAYER_ID = "building-3d-layer";
+const TOMTOM_3D_BUILDING_LAYER_ID = "3D - Building";
+
+type BuildingLayerCandidate = {
+  source: string;
+  sourceLayer: string;
+  beforeLayerId?: string;
+};
 
 function markerColor(waitMax: number): string {
   if (waitMax <= 15) {
@@ -94,6 +102,91 @@ function updateCenterCircle(map: MapLibreMap, center: Coordinates): void {
   });
 }
 
+function findBuildingLayerCandidate(map: MapLibreMap): BuildingLayerCandidate | null {
+  const layers = map.getStyle().layers ?? [];
+  for (const layer of layers) {
+    const source = "source" in layer && typeof layer.source === "string" ? layer.source : "";
+    const sourceLayer =
+      "source-layer" in layer && typeof layer["source-layer"] === "string" ? layer["source-layer"] : "";
+    if (!source || !sourceLayer) {
+      continue;
+    }
+
+    if (sourceLayer.toLowerCase().includes("building") || layer.id.toLowerCase().includes("building")) {
+      return {
+        source,
+        sourceLayer,
+        beforeLayerId: layer.id
+      };
+    }
+  }
+
+  return null;
+}
+
+function addBuildingExtrusionLayer(map: MapLibreMap): void {
+  if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID)) {
+    return;
+  }
+
+  const candidate = findBuildingLayerCandidate(map);
+  if (!candidate) {
+    return;
+  }
+
+  // Try common building-height properties from vector styles (TomTom/OpenMapTiles variants).
+  map.addLayer(
+    {
+      id: BUILDING_EXTRUSION_LAYER_ID,
+      type: "fill-extrusion",
+      source: candidate.source,
+      "source-layer": candidate.sourceLayer,
+      minzoom: 15,
+      paint: {
+        "fill-extrusion-color": "#DCE2EB",
+        "fill-extrusion-height": ["coalesce", ["get", "render_height"], ["get", "height"], 0],
+        "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], ["get", "min_height"], 0],
+        "fill-extrusion-opacity": 0.8
+      }
+    },
+    candidate.beforeLayerId
+  );
+}
+
+function normalizeTomTomBuildingLayer(map: MapLibreMap): void {
+  const layer = map.getLayer(TOMTOM_3D_BUILDING_LAYER_ID);
+  if (!layer) {
+    return;
+  }
+
+  map.setLayoutProperty(TOMTOM_3D_BUILDING_LAYER_ID, "visibility", "visible");
+  const currentFilter = map.getFilter(TOMTOM_3D_BUILDING_LAYER_ID);
+  if (Array.isArray(currentFilter) && currentFilter[0] === "all") {
+    const normalizedFilter = currentFilter.filter((item) => item !== false);
+    if (normalizedFilter.length !== currentFilter.length) {
+      map.setFilter(TOMTOM_3D_BUILDING_LAYER_ID, normalizedFilter as maplibregl.FilterSpecification);
+    }
+  }
+}
+
+function applyMapMode(map: MapLibreMap, is3D: boolean): void {
+  map.easeTo({
+    pitch: is3D ? 55 : 0,
+    bearing: is3D ? -15 : 0,
+    duration: 350
+  });
+
+  const tomTom3DLayer = map.getLayer(TOMTOM_3D_BUILDING_LAYER_ID);
+  if (tomTom3DLayer) {
+    map.setLayoutProperty(TOMTOM_3D_BUILDING_LAYER_ID, "visibility", is3D ? "visible" : "none");
+  }
+
+  const custom3DLayer = map.getLayer(BUILDING_EXTRUSION_LAYER_ID);
+  if (custom3DLayer) {
+    map.setLayoutProperty(BUILDING_EXTRUSION_LAYER_ID, "visibility", is3D ? "visible" : "none");
+  }
+}
+
 function markerNode(restaurant: RestaurantWithPrediction, selectedRestaurantId: string | null): HTMLDivElement {
   const isSelected = restaurant.id === selectedRestaurantId;
   const node = document.createElement("div");
@@ -111,6 +204,7 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markersRef = useRef<MapLibreMarker[]>([]);
+  const [is3D, setIs3D] = useState(true);
   const styleUrl = getTomTomStyleUrl();
 
   useEffect(() => {
@@ -123,15 +217,21 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
       style: styleUrl,
       center: [center.lng, center.lat],
       zoom: 14,
+      pitch: 55,
+      bearing: -15,
+      maxPitch: 85,
       attributionControl: false
     });
 
     mapRef.current = map;
     map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-left");
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+    map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "bottom-right");
 
     map.on("load", () => {
       updateCenterCircle(map, center);
+      normalizeTomTomBuildingLayer(map);
+      addBuildingExtrusionLayer(map);
+      applyMapMode(map, is3D);
     });
 
     return () => {
@@ -140,7 +240,7 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
       map.remove();
       mapRef.current = null;
     };
-  }, [center, styleUrl]);
+  }, [center, is3D, styleUrl]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -155,6 +255,20 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
       map.once("load", () => updateCenterCircle(map, center));
     }
   }, [center]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) {
+      return;
+    }
+
+    if (map.isStyleLoaded()) {
+      applyMapMode(map, is3D);
+      return;
+    }
+
+    map.once("load", () => applyMapMode(map, is3D));
+  }, [is3D]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -194,5 +308,16 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
     );
   }
 
-  return <div ref={containerRef} className="h-full w-full" />;
+  return (
+    <div className="relative h-full w-full">
+      <div ref={containerRef} className="h-full w-full" />
+      <button
+        type="button"
+        onClick={() => setIs3D((prev) => !prev)}
+        className="absolute right-3 bottom-20 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-md hover:bg-slate-50"
+      >
+        {is3D ? "Switch to 2D" : "Switch to 3D"}
+      </button>
+    </div>
+  );
 }
