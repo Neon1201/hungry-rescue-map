@@ -206,6 +206,8 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
   const markersRef = useRef<MapLibreMarker[]>([]);
   const [is3D, setIs3D] = useState(false);
   const styleUrl = getTomTomStyleUrl();
+  const controlButtonClass =
+    "flex h-10 w-10 items-center justify-center text-sm font-medium text-[#3b3d45] transition hover:bg-[#f1f2f3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#2264d6]";
 
   useEffect(() => {
     if (!containerRef.current || !styleUrl || mapRef.current) {
@@ -307,16 +309,38 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
     );
   }
 
-  return (
+    return (
     <div className="relative h-full w-full">
-      <div ref={containerRef} className="h-full w-full" />
-      <button
-        type="button"
-        onClick={() => setIs3D((prev) => !prev)}
-        className="absolute right-3 bottom-6 rounded-full border border-slate-200 bg-white/95 px-4 py-2 text-xs font-semibold tracking-wide text-slate-700 shadow-sm backdrop-blur hover:bg-white"
-      >
-        {is3D ? "2D" : "3D"}
-      </button>
+      <div
+        ref={containerRef}
+        className="h-full w-full [&_.maplibregl-ctrl-group]:hidden [&_.maplibregl-ctrl-top-right]:hidden [&_.maplibregl-ctrl-bottom-right]:hidden"
+      />
+      <div className="absolute right-3 bottom-6 flex flex-col overflow-hidden rounded-[5px] border border-[rgba(178,182,189,0.4)] bg-white shadow-[0_1px_1px_rgba(97,104,117,0.05),0_2px_2px_rgba(97,104,117,0.05)]">
+        <button
+          type="button"
+          aria-label="Zoom in"
+          onClick={() => mapRef.current?.zoomIn({ duration: 250 })}
+          className={controlButtonClass}
+        >
+          +
+        </button>
+        <button
+          type="button"
+          aria-label="Zoom out"
+          onClick={() => mapRef.current?.zoomOut({ duration: 250 })}
+          className={`${controlButtonClass} border-t border-[rgba(178,182,189,0.4)]`}
+        >
+          -
+        </button>
+        <button
+          type="button"
+          aria-label={is3D ? "Switch to 2D" : "Switch to 3D"}
+          onClick={() => setIs3D((prev) => !prev)}
+          className={`${controlButtonClass} border-t border-[rgba(178,182,189,0.4)]`}
+        >
+          {is3D ? "2D" : "3D"}
+        </button>
+      </div>
     </div>
   );
 }

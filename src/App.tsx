@@ -285,15 +285,6 @@ export default function App() {
         </p>
       </section>
 
-      <div className="absolute bottom-20 right-4 z-[1001] hidden flex-col gap-3 lg:flex">
-        <button type="button" className="h-12 w-12 rounded-2xl border border-white/60 bg-white/90 text-xl shadow-lg">
-          +
-        </button>
-        <button type="button" className="h-12 w-12 rounded-2xl border border-white/60 bg-white/90 text-xl shadow-lg">
-          -
-        </button>
-      </div>
-
       <section className="absolute bottom-4 left-1/2 z-[1001] hidden -translate-x-1/2 rounded-3xl border border-white/60 bg-white/90 px-6 py-4 shadow-xl backdrop-blur lg:flex lg:items-center lg:gap-8">
         <p className="text-sm text-slate-700">{weatherLabel}</p>
         <p className="text-sm text-slate-700">{trafficSummary}</p>
