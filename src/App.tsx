@@ -3,6 +3,7 @@ import { MapView } from "./components/MapView";
 import { RestaurantSheet } from "./components/RestaurantSheet";
 import { buildPrediction } from "./services/predictionService";
 import { fetchNearbyRestaurants } from "./services/restaurantService";
+import { fetchTrafficSnapshot } from "./services/trafficService";
 import { fetchCurrentWeather } from "./services/weatherService";
 import type { Coordinates, Restaurant, RestaurantWithPrediction } from "./types";
 
@@ -33,10 +34,26 @@ function waitLabel(waitTimeMin: number): string {
   return "High";
 }
 
+function trafficLabel(status: "light" | "moderate" | "heavy" | "closed"): string {
+  switch (status) {
+    case "light":
+      return "Light traffic";
+    case "moderate":
+      return "Moderate traffic";
+    case "heavy":
+      return "Heavy traffic";
+    case "closed":
+      return "Road closed nearby";
+    default:
+      return "Moderate traffic";
+  }
+}
+
 export default function App() {
   const [center, setCenter] = useState<Coordinates>(DEFAULT_MAP_CENTER);
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [weatherLabel, setWeatherLabel] = useState("18°C - Light rain");
+  const [trafficSummary, setTrafficSummary] = useState("Moderate traffic");
   const [searchKeyword, setSearchKeyword] = useState("");
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<string | null>(null);
   const [sheetState, setSheetState] = useState<"peek" | "half" | "full">("peek");
@@ -82,6 +99,30 @@ export default function App() {
     }
 
     void loadRestaurants();
+    return () => {
+      cancelled = true;
+    };
+  }, [center]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadTraffic() {
+      try {
+        const currentTraffic = await fetchTrafficSnapshot(center);
+        if (!cancelled) {
+          setTrafficSummary(
+            `${trafficLabel(currentTraffic.status)} · ${currentTraffic.currentSpeedKph}/${currentTraffic.freeFlowSpeedKph} km/h`
+          );
+        }
+      } catch {
+        if (!cancelled) {
+          setTrafficSummary("Moderate traffic");
+        }
+      }
+    }
+
+    void loadTraffic();
     return () => {
       cancelled = true;
     };
@@ -255,7 +296,7 @@ export default function App() {
 
       <section className="absolute bottom-4 left-1/2 z-[1001] hidden -translate-x-1/2 rounded-3xl border border-white/60 bg-white/90 px-6 py-4 shadow-xl backdrop-blur lg:flex lg:items-center lg:gap-8">
         <p className="text-sm text-slate-700">{weatherLabel}</p>
-        <p className="text-sm text-slate-700">Moderate traffic</p>
+        <p className="text-sm text-slate-700">{trafficSummary}</p>
         <p className="text-sm text-slate-700">Dinner Peak 5 PM - 8 PM</p>
       </section>
 
