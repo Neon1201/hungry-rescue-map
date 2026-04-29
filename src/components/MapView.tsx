@@ -24,38 +24,8 @@ function markerColor(waitMax: number): string {
   return "#FF7A2F";
 }
 
-function getTomTomApiKey(): string {
-  return import.meta.env.VITE_TOMTOM_API_KEY?.trim() ?? "";
-}
-
 function getTomTomStyleUrl(): string {
   return import.meta.env.VITE_TOMTOM_STYLE_URL?.trim() ?? "";
-}
-
-function fallbackRasterStyle(apiKey: string): maplibregl.StyleSpecification {
-  return {
-    version: 8,
-    name: "TomTom Raster Fallback",
-    sources: {
-      tomtomBase: {
-        type: "raster",
-        tiles: [`https://api.tomtom.com/map/1/tile/basic/main/{z}/{x}/{y}.png?key=${encodeURIComponent(apiKey)}`],
-        tileSize: 256,
-        attribution:
-          '&copy; <a href="https://www.tomtom.com/">TomTom</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-      },
-      tomtomTraffic: {
-        type: "raster",
-        tiles: [`https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${encodeURIComponent(apiKey)}`],
-        tileSize: 256,
-        attribution: 'Traffic data &copy; <a href="https://www.tomtom.com/">TomTom</a>'
-      }
-    },
-    layers: [
-      { id: "tomtom-base", type: "raster", source: "tomtomBase" },
-      { id: "tomtom-traffic", type: "raster", source: "tomtomTraffic", paint: { "raster-opacity": 0.9 } }
-    ]
-  };
 }
 
 function circlePolygon(center: Coordinates, radiusMeters: number, points = 64): GeoJSON.Feature<GeoJSON.Polygon> {
@@ -141,18 +111,16 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markersRef = useRef<MapLibreMarker[]>([]);
-  const apiKey = getTomTomApiKey();
   const styleUrl = getTomTomStyleUrl();
 
   useEffect(() => {
-    if (!containerRef.current || !apiKey || mapRef.current) {
+    if (!containerRef.current || !styleUrl || mapRef.current) {
       return;
     }
 
-    const style = styleUrl || fallbackRasterStyle(apiKey);
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style,
+      style: styleUrl,
       center: [center.lng, center.lat],
       zoom: 14,
       attributionControl: false
@@ -172,7 +140,7 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
       map.remove();
       mapRef.current = null;
     };
-  }, [apiKey, center, styleUrl]);
+  }, [center, styleUrl]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -218,10 +186,10 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
     }
   }, [onSelectRestaurant, restaurants, selectedRestaurantId]);
 
-  if (!apiKey) {
+  if (!styleUrl) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-slate-100 text-sm text-slate-600">
-        Missing VITE_TOMTOM_API_KEY
+        Missing VITE_TOMTOM_STYLE_URL
       </div>
     );
   }
