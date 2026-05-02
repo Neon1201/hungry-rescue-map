@@ -1,16 +1,27 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { MapView } from "./components/MapView";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { RestaurantSheet } from "./components/RestaurantSheet";
+import { WeatherOverlay } from "./components/WeatherOverlay";
 import { buildPrediction } from "./services/predictionService";
 import { fetchNearbyRestaurants } from "./services/restaurantService";
 import { fetchTrafficSnapshot } from "./services/trafficService";
-import { fetchCurrentWeather } from "./services/weatherService";
+import { fetchCurrentWeather, type WeatherCondition, type WeatherSnapshot } from "./services/weatherService";
 import type { Coordinates, Restaurant, RestaurantWithPrediction } from "./types";
+
+const MapView = lazy(() => import("./components/MapView").then((module) => ({ default: module.MapView })));
 
 const DEFAULT_MAP_CENTER: Coordinates = {
   lat: 37.7749,
   lng: -122.4194
 };
+
+const WEATHER_PREVIEW_SNAPSHOTS: WeatherSnapshot[] = [
+  { temperatureC: 18, summary: "Clear sky", weatherCode: 0, condition: "clear" },
+  { temperatureC: 12, summary: "Partly cloudy", weatherCode: 2, condition: "cloudy" },
+  { temperatureC: 15, summary: "Drizzle", weatherCode: 51, condition: "drizzle" },
+  { temperatureC: 11, summary: "Rain", weatherCode: 61, condition: "rain" },
+  { temperatureC: 20, summary: "Thunderstorm", weatherCode: 95, condition: "thunderstorm" }
+];
+const WEATHER_PREVIEW_INTERVAL_MS = 2500;
 
 function withinSearch(restaurant: RestaurantWithPrediction, keyword: string): boolean {
   if (!keyword) {
@@ -49,15 +60,83 @@ function trafficLabel(status: "light" | "moderate" | "heavy" | "closed"): string
   }
 }
 
+function WeatherStatusIcon({ condition }: { condition: WeatherCondition }) {
+  if (condition === "clear") {
+    return (
+      <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0 text-amber-500" aria-hidden="true">
+        <circle cx="12" cy="12" r="4" fill="currentColor" />
+        <path
+          d="M12 2.75v2.5M12 18.75v2.5M21.25 12h-2.5M5.25 12h-2.5M18.55 5.45l-1.75 1.75M7.2 16.8l-1.75 1.75M18.55 18.55l-1.75-1.75M7.2 7.2 5.45 5.45"
+          fill="none"
+          stroke="currentColor"
+          strokeLinecap="round"
+          strokeWidth="1.8"
+        />
+      </svg>
+    );
+  }
+
+  if (condition === "thunderstorm") {
+    return (
+      <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0 text-violet-500" aria-hidden="true">
+        <path
+          d="M8 16.5h8.4a3.6 3.6 0 0 0 .4-7.18 5.2 5.2 0 0 0-9.88-1.3A4.35 4.35 0 0 0 8 16.5Z"
+          fill="none"
+          stroke="currentColor"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth="1.8"
+        />
+        <path d="m12.8 12-2.1 4h2.4l-1.9 4.25 4-5.55h-2.5L14.2 12h-1.4Z" fill="currentColor" />
+      </svg>
+    );
+  }
+
+  if (condition === "rain" || condition === "drizzle") {
+    return (
+      <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0 text-sky-500" aria-hidden="true">
+        <path
+          d="M7.8 15.5h8.6a3.5 3.5 0 0 0 .35-6.98 5.2 5.2 0 0 0-9.9-1.18A4.25 4.25 0 0 0 7.8 15.5Z"
+          fill="none"
+          stroke="currentColor"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth="1.8"
+        />
+        <path d="M8.5 18.25v1.5M12 17.5v1.5M15.5 18.25v1.5" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0 text-slate-500" aria-hidden="true">
+      <path
+        d="M7.8 16h8.8a3.6 3.6 0 0 0 .35-7.18 5.25 5.25 0 0 0-10-1.15A4.35 4.35 0 0 0 7.8 16Z"
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.8"
+      />
+    </svg>
+  );
+}
+
 export default function App() {
   const [center, setCenter] = useState<Coordinates>(DEFAULT_MAP_CENTER);
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [weatherLabel, setWeatherLabel] = useState("18°C - Light rain");
+  const [weather, setWeather] = useState<WeatherSnapshot | null>({
+    temperatureC: 18,
+    summary: "Light rain",
+    weatherCode: 61,
+    condition: "rain"
+  });
   const [trafficSummary, setTrafficSummary] = useState("Moderate traffic");
   const [searchKeyword, setSearchKeyword] = useState("");
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<string | null>(null);
   const [sheetState, setSheetState] = useState<"peek" | "half" | "full">("peek");
   const [isDragging, setIsDragging] = useState(false);
+  const [weatherPreviewIndex, setWeatherPreviewIndex] = useState(0);
   const dragStartY = useRef<number | null>(null);
   const dragStartOffset = useRef(0);
   const [dragOffset, setDragOffset] = useState(0);
@@ -82,6 +161,14 @@ export default function App() {
         timeout: 4000
       }
     );
+  }, []);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      setWeatherPreviewIndex((currentIndex) => (currentIndex + 1) % WEATHER_PREVIEW_SNAPSHOTS.length);
+    }, WEATHER_PREVIEW_INTERVAL_MS);
+
+    return () => window.clearInterval(intervalId);
   }, []);
 
   useEffect(() => {
@@ -135,11 +222,11 @@ export default function App() {
       try {
         const currentWeather = await fetchCurrentWeather(center);
         if (!cancelled) {
-          setWeatherLabel(`${currentWeather.temperatureC}°C - ${currentWeather.summary}`);
+          setWeather(currentWeather);
         }
       } catch {
         if (!cancelled) {
-          setWeatherLabel("18°C - Light rain");
+          setWeather(null);
         }
       }
     }
@@ -174,6 +261,8 @@ export default function App() {
   }, [filteredRestaurants, selectedRestaurantId]);
 
   const selected = filteredRestaurants.find((restaurant) => restaurant.id === selectedRestaurantId) ?? filteredRestaurants[0];
+  const previewWeather = WEATHER_PREVIEW_SNAPSHOTS[weatherPreviewIndex] ?? weather;
+  const weatherLabel = previewWeather ? `${previewWeather.temperatureC}°C - ${previewWeather.summary}` : "Weather unavailable";
 
   const baseOffset = sheetState === "peek" ? 78 : sheetState === "half" ? 380 : 740;
   const mobileTranslateY = `translateY(calc(100% - ${baseOffset}px + ${dragOffset}px))`;
@@ -216,12 +305,15 @@ export default function App() {
   return (
     <div className="relative h-dvh w-full overflow-hidden bg-slate-100 text-slate-900">
       <div className="absolute inset-0">
-        <MapView
-          center={center}
-          restaurants={filteredRestaurants}
-          selectedRestaurantId={selectedRestaurantId}
-          onSelectRestaurant={setSelectedRestaurantId}
-        />
+        <Suspense fallback={<div className="h-full w-full bg-slate-100" />}>
+          <MapView
+            center={center}
+            restaurants={filteredRestaurants}
+            selectedRestaurantId={selectedRestaurantId}
+            onSelectRestaurant={setSelectedRestaurantId}
+          />
+        </Suspense>
+        <WeatherOverlay condition={previewWeather?.condition ?? "cloudy"} />
       </div>
 
       <aside className="absolute left-4 top-4 bottom-4 z-[1001] hidden w-[370px] rounded-[28px] border border-white/50 bg-white/85 p-4 shadow-2xl backdrop-blur lg:flex lg:flex-col">
@@ -286,7 +378,10 @@ export default function App() {
       </section>
 
       <section className="absolute bottom-4 left-1/2 z-[1001] hidden -translate-x-1/2 rounded-3xl border border-white/60 bg-white/90 px-6 py-4 shadow-xl backdrop-blur lg:flex lg:items-center lg:gap-8">
-        <p className="text-sm text-slate-700">{weatherLabel}</p>
+        <p className="flex items-center gap-2 text-sm text-slate-700">
+          {previewWeather ? <WeatherStatusIcon condition={previewWeather.condition} /> : null}
+          {weatherLabel}
+        </p>
         <p className="text-sm text-slate-700">{trafficSummary}</p>
         <p className="text-sm text-slate-700">Dinner Peak 5 PM - 8 PM</p>
       </section>

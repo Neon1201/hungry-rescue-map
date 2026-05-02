@@ -1,8 +1,12 @@
 import type { Coordinates } from "../types";
 
+export type WeatherCondition = "clear" | "cloudy" | "drizzle" | "rain" | "thunderstorm";
+
 export type WeatherSnapshot = {
   temperatureC: number;
   summary: string;
+  weatherCode: number;
+  condition: WeatherCondition;
 };
 
 type OpenMeteoCurrent = {
@@ -58,6 +62,49 @@ function weatherSummary(code: number): string {
   }
 }
 
+function weatherCondition(code: number): WeatherCondition {
+  // Keep animation groups broader than summaries so the overlay stays calm and readable.
+  switch (code) {
+    case 0:
+      return "clear";
+    case 1:
+    case 2:
+    case 3:
+      return "cloudy";
+    case 45:
+    case 48:
+      return "cloudy";
+    case 51:
+    case 53:
+    case 55:
+    case 56:
+    case 57:
+      return "drizzle";
+    case 61:
+    case 63:
+    case 65:
+    case 66:
+    case 67:
+    case 80:
+    case 81:
+    case 82:
+      return "rain";
+    case 71:
+    case 73:
+    case 75:
+    case 77:
+    case 85:
+    case 86:
+      return "cloudy";
+    case 95:
+    case 96:
+    case 99:
+      return "thunderstorm";
+    default:
+      return "cloudy";
+  }
+}
+
 export async function fetchCurrentWeather(center: Coordinates): Promise<WeatherSnapshot> {
   const url = new URL("https://api.open-meteo.com/v1/forecast");
   url.searchParams.set("latitude", String(center.lat));
@@ -74,8 +121,12 @@ export async function fetchCurrentWeather(center: Coordinates): Promise<WeatherS
     throw new Error("Open-Meteo missing current weather");
   }
 
+  const weatherCode = data.current.weather_code;
+
   return {
     temperatureC: Math.round(data.current.temperature_2m),
-    summary: weatherSummary(data.current.weather_code)
+    summary: weatherSummary(weatherCode),
+    weatherCode,
+    condition: weatherCondition(weatherCode)
   };
 }
