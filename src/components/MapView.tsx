@@ -7,6 +7,7 @@ type MapViewProps = {
   restaurants: RestaurantWithPrediction[];
   selectedRestaurantId: string | null;
   onSelectRestaurant: (restaurantId: string) => void;
+  onLocationChange: (center: Coordinates) => void;
 };
 
 const CENTER_SOURCE_ID = "center-source";
@@ -199,9 +200,34 @@ function markerNode(restaurant: RestaurantWithPrediction, selectedRestaurantId: 
   return node;
 }
 
-export function MapView({ center, restaurants, selectedRestaurantId, onSelectRestaurant }: MapViewProps) {
+function userLocationMarkerNode(): HTMLDivElement {
+  const node = document.createElement("div");
+  node.style.width = "38px";
+  node.style.height = "50px";
+  node.style.cursor = "grab";
+  node.style.filter = "drop-shadow(0 5px 8px rgba(15,23,42,0.35))";
+  node.style.zIndex = "2";
+  node.innerHTML = `
+    <svg viewBox="0 0 38 50" width="38" height="50" aria-hidden="true" focusable="false" style="display:block;pointer-events:none;">
+      <path
+        d="M19 48C15.6 42.8 5 29.2 5 18.9C5 10.9 11.3 4.5 19 4.5S33 10.9 33 18.9C33 29.2 22.4 42.8 19 48Z"
+        fill="#2563EB"
+        stroke="#FFFFFF"
+        stroke-width="3"
+        stroke-linejoin="round"
+      />
+      <circle cx="19" cy="19" r="7" fill="#FFFFFF" />
+      <circle cx="19" cy="19" r="3.5" fill="#60A5FA" />
+    </svg>
+  `;
+
+  return node;
+}
+
+export function MapView({ center, restaurants, selectedRestaurantId, onSelectRestaurant, onLocationChange }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
+  const userMarkerRef = useRef<MapLibreMarker | null>(null);
   const markersRef = useRef<MapLibreMarker[]>([]);
   const [is3D, setIs3D] = useState(true);
   const styleUrl = getTomTomStyleUrl();
@@ -234,7 +260,30 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
       applyMapMode(map, is3D);
     });
 
+    const userMarkerElement = userLocationMarkerNode();
+    const userMarker = new maplibregl.Marker({
+      element: userMarkerElement,
+      draggable: true,
+      anchor: "bottom"
+    })
+      .setLngLat([center.lng, center.lat])
+      .addTo(map);
+
+    userMarker.on("dragstart", () => {
+      userMarkerElement.style.cursor = "grabbing";
+    });
+
+    userMarker.on("dragend", () => {
+      userMarkerElement.style.cursor = "grab";
+      const nextCenter = userMarker.getLngLat();
+      onLocationChange({ lat: nextCenter.lat, lng: nextCenter.lng });
+    });
+
+    userMarkerRef.current = userMarker;
+
     return () => {
+      userMarker.remove();
+      userMarkerRef.current = null;
       markersRef.current.forEach((marker) => marker.remove());
       markersRef.current = [];
       map.remove();
@@ -249,6 +298,7 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
     }
 
     map.easeTo({ center: [center.lng, center.lat], duration: 400 });
+    userMarkerRef.current?.setLngLat([center.lng, center.lat]);
     if (map.isStyleLoaded()) {
       updateCenterCircle(map, center);
     } else {
