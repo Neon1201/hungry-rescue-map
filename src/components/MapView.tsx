@@ -15,6 +15,7 @@ const CENTER_OUTLINE_LAYER_ID = "center-outline-layer";
 const CENTER_RADIUS_METERS = 120;
 const BUILDING_EXTRUSION_LAYER_ID = "building-3d-layer";
 const TOMTOM_3D_BUILDING_LAYER_ID = "3D - Building";
+const BUILDING_OPACITY = 1;
 
 type BuildingLayerCandidate = {
   source: string;
@@ -146,11 +147,20 @@ function addBuildingExtrusionLayer(map: MapLibreMap): void {
         "fill-extrusion-color": "#DCE2EB",
         "fill-extrusion-height": ["coalesce", ["get", "render_height"], ["get", "height"], 0],
         "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], ["get", "min_height"], 0],
-        "fill-extrusion-opacity": 0.8
+        "fill-extrusion-opacity": BUILDING_OPACITY
       }
     },
     candidate.beforeLayerId
   );
+}
+
+function applyOpaqueBuildingStyle(map: MapLibreMap, layerId: string): void {
+  const layer = map.getLayer(layerId);
+  if (!layer || layer.type !== "fill-extrusion") {
+    return;
+  }
+
+  map.setPaintProperty(layerId, "fill-extrusion-opacity", BUILDING_OPACITY);
 }
 
 function normalizeTomTomBuildingLayer(map: MapLibreMap): void {
@@ -167,6 +177,7 @@ function normalizeTomTomBuildingLayer(map: MapLibreMap): void {
       map.setFilter(TOMTOM_3D_BUILDING_LAYER_ID, normalizedFilter as maplibregl.FilterSpecification);
     }
   }
+  applyOpaqueBuildingStyle(map, TOMTOM_3D_BUILDING_LAYER_ID);
 }
 
 function applyMapMode(map: MapLibreMap, is3D: boolean): void {

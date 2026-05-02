@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { MapView } from "./components/MapView";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { RestaurantSheet } from "./components/RestaurantSheet";
 import { WeatherOverlay } from "./components/WeatherOverlay";
 import { buildPrediction } from "./services/predictionService";
@@ -7,6 +6,8 @@ import { fetchNearbyRestaurants } from "./services/restaurantService";
 import { fetchTrafficSnapshot } from "./services/trafficService";
 import { fetchCurrentWeather, type WeatherCondition, type WeatherSnapshot } from "./services/weatherService";
 import type { Coordinates, Restaurant, RestaurantWithPrediction } from "./types";
+
+const MapView = lazy(() => import("./components/MapView").then((module) => ({ default: module.MapView })));
 
 const DEFAULT_MAP_CENTER: Coordinates = {
   lat: 37.7749,
@@ -243,12 +244,14 @@ export default function App() {
   return (
     <div className="relative h-dvh w-full overflow-hidden bg-slate-100 text-slate-900">
       <div className="absolute inset-0">
-        <MapView
-          center={center}
-          restaurants={filteredRestaurants}
-          selectedRestaurantId={selectedRestaurantId}
-          onSelectRestaurant={setSelectedRestaurantId}
-        />
+        <Suspense fallback={<div className="h-full w-full bg-slate-100" />}>
+          <MapView
+            center={center}
+            restaurants={filteredRestaurants}
+            selectedRestaurantId={selectedRestaurantId}
+            onSelectRestaurant={setSelectedRestaurantId}
+          />
+        </Suspense>
         <WeatherOverlay condition={previewCondition} />
       </div>
 
