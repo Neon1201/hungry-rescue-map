@@ -1,16 +1,25 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { MapView } from "./components/MapView";
 import { RestaurantSheet } from "./components/RestaurantSheet";
+import { WeatherOverlay } from "./components/WeatherOverlay";
 import { buildPrediction } from "./services/predictionService";
 import { fetchNearbyRestaurants } from "./services/restaurantService";
 import { fetchTrafficSnapshot } from "./services/trafficService";
-import { fetchCurrentWeather } from "./services/weatherService";
+import { fetchCurrentWeather, type WeatherCondition, type WeatherSnapshot } from "./services/weatherService";
 import type { Coordinates, Restaurant, RestaurantWithPrediction } from "./types";
 
 const DEFAULT_MAP_CENTER: Coordinates = {
   lat: 37.7749,
   lng: -122.4194
 };
+const WEATHER_PREVIEW_CONDITIONS: WeatherCondition[] = [
+  "clear",
+  "cloudy",
+  "drizzle",
+  "rain",
+  "thunderstorm"
+];
+const WEATHER_PREVIEW_INTERVAL_MS = 6500;
 
 function withinSearch(restaurant: RestaurantWithPrediction, keyword: string): boolean {
   if (!keyword) {
@@ -52,12 +61,18 @@ function trafficLabel(status: "light" | "moderate" | "heavy" | "closed"): string
 export default function App() {
   const [center, setCenter] = useState<Coordinates>(DEFAULT_MAP_CENTER);
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [weatherLabel, setWeatherLabel] = useState("18°C - Light rain");
+  const [weather, setWeather] = useState<WeatherSnapshot | null>({
+    temperatureC: 18,
+    summary: "Light rain",
+    weatherCode: 61,
+    condition: "rain"
+  });
   const [trafficSummary, setTrafficSummary] = useState("Moderate traffic");
   const [searchKeyword, setSearchKeyword] = useState("");
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<string | null>(null);
   const [sheetState, setSheetState] = useState<"peek" | "half" | "full">("peek");
   const [isDragging, setIsDragging] = useState(false);
+  const [weatherPreviewIndex, setWeatherPreviewIndex] = useState(0);
   const dragStartY = useRef<number | null>(null);
   const dragStartOffset = useRef(0);
   const [dragOffset, setDragOffset] = useState(0);
@@ -105,6 +120,14 @@ export default function App() {
   }, [center]);
 
   useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      setWeatherPreviewIndex((currentIndex) => (currentIndex + 1) % WEATHER_PREVIEW_CONDITIONS.length);
+    }, WEATHER_PREVIEW_INTERVAL_MS);
+
+    return () => window.clearInterval(intervalId);
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
 
     async function loadTraffic() {
@@ -135,11 +158,11 @@ export default function App() {
       try {
         const currentWeather = await fetchCurrentWeather(center);
         if (!cancelled) {
-          setWeatherLabel(`${currentWeather.temperatureC}°C - ${currentWeather.summary}`);
+          setWeather(currentWeather);
         }
       } catch {
         if (!cancelled) {
-          setWeatherLabel("18°C - Light rain");
+          setWeather(null);
         }
       }
     }
@@ -174,6 +197,10 @@ export default function App() {
   }, [filteredRestaurants, selectedRestaurantId]);
 
   const selected = filteredRestaurants.find((restaurant) => restaurant.id === selectedRestaurantId) ?? filteredRestaurants[0];
+  const previewCondition = WEATHER_PREVIEW_CONDITIONS[weatherPreviewIndex];
+  const weatherLabel = weather
+    ? `${weather.temperatureC}°C - ${weather.summary} | Preview: ${previewCondition}`
+    : `Weather unavailable | Preview: ${previewCondition}`;
 
   const baseOffset = sheetState === "peek" ? 78 : sheetState === "half" ? 380 : 740;
   const mobileTranslateY = `translateY(calc(100% - ${baseOffset}px + ${dragOffset}px))`;
@@ -222,6 +249,7 @@ export default function App() {
           selectedRestaurantId={selectedRestaurantId}
           onSelectRestaurant={setSelectedRestaurantId}
         />
+        <WeatherOverlay condition={previewCondition} />
       </div>
 
       <aside className="absolute left-4 top-4 bottom-4 z-[1001] hidden w-[370px] rounded-[28px] border border-white/50 bg-white/85 p-4 shadow-2xl backdrop-blur lg:flex lg:flex-col">
