@@ -1,41 +1,25 @@
 import type { Coordinates, Restaurant } from "../types";
 
 type FoursquareVenue = {
-  id: string;
+  fsq_place_id: string;
   name: string;
-  location?: {
-    lat?: number;
-    lng?: number;
-    distance?: number;
-  };
+  latitude?: number;
+  longitude?: number;
   categories?: Array<{
-    shortName?: string;
     name?: string;
+    short_name?: string;
   }>;
+  distance?: number;
 };
 
 type FoursquareSearchResponse = {
-  response?: {
-    venues?: FoursquareVenue[];
-  };
+  results?: FoursquareVenue[];
 };
 
-type FoursquarePhotoResponse = {
-  response?: {
-    photos?: {
-      items?: Array<{
-        prefix?: string;
-        suffix?: string;
-      }>;
-    };
-  };
-};
-
-const FOURSQUARE_ENDPOINT = "https://api.foursquare.com/v2/venues/search";
-const FOURSQUARE_VENUE_ENDPOINT = "https://api.foursquare.com/v2/venues";
+const FOURSQUARE_ENDPOINT = "/api/foursquare/places/search";
 const DEFAULT_RADIUS_METERS = 1_500;
 const MAX_RESULTS = 30;
-const DEFAULT_VERSION_DATE = "20260428";
+const SEARCH_FIELDS = "fsq_place_id,name,latitude,longitude,categories,distance";
 
 function toRadians(value: number): number {
   return (value * Math.PI) / 180;
@@ -58,78 +42,40 @@ function distanceMeters(from: Coordinates, to: Coordinates): number {
 
 function toCategory(categories: FoursquareVenue["categories"]): string {
   const primary = categories?.[0];
-  return primary?.shortName?.trim() || primary?.name?.trim() || "Restaurant";
+  return primary?.short_name?.trim() || primary?.name?.trim() || "Restaurant";
 }
 
-function toRestaurant(center: Coordinates, venue: FoursquareVenue, nowIso: string, imageUrl?: string): Restaurant | null {
+function toRestaurant(center: Coordinates, venue: FoursquareVenue, nowIso: string): Restaurant | null {
   const name = venue.name?.trim();
-  const lat = venue.location?.lat;
-  const lng = venue.location?.lng;
+  const lat = venue.latitude;
+  const lng = venue.longitude;
   if (!name || typeof lat !== "number" || typeof lng !== "number") {
     return null;
   }
 
   const position = { lat, lng };
   return {
-    id: `fsq-${venue.id}`,
+    id: `fsq-${venue.fsq_place_id}`,
     name,
     category: toCategory(venue.categories),
     position,
-    distanceMeters: venue.location?.distance ?? distanceMeters(center, position),
-    imageUrl,
-    // Venue Search does not reliably expose open status here. Treat unknown as open for MVP.
+    distanceMeters: venue.distance ?? distanceMeters(center, position),
+    // The open_now filter excludes places without open-hours data from the response.
     isOpen: true,
     rating: 4.0,
     lastUpdatedAt: nowIso
   };
 }
 
-function getFoursquareCredentials(): { clientId: string; clientSecret: string } {
-  const clientId = import.meta.env.VITE_FOURSQUARE_CLIENT_ID?.trim();
-  const clientSecret = import.meta.env.VITE_FOURSQUARE_CLIENT_SECRET?.trim();
-  if (!clientId || !clientSecret) {
-    throw new Error("Missing Foursquare credentials. Set VITE_FOURSQUARE_CLIENT_ID and VITE_FOURSQUARE_CLIENT_SECRET.");
-  }
-
-  return { clientId, clientSecret };
-}
-
-async function fetchVenuePhotoUrl(
-  venueId: string,
-  clientId: string,
-  clientSecret: string
-): Promise<string | undefined> {
-  const url = new URL(`${FOURSQUARE_VENUE_ENDPOINT}/${venueId}/photos`);
-  url.searchParams.set("limit", "1");
-  url.searchParams.set("client_id", clientId);
-  url.searchParams.set("client_secret", clientSecret);
-  url.searchParams.set("v", DEFAULT_VERSION_DATE);
-
-  const response = await fetch(url.toString(), { method: "GET" });
-  if (!response.ok) {
-    return undefined;
-  }
-
-  const data = (await response.json()) as FoursquarePhotoResponse;
-  const item = data.response?.photos?.items?.[0];
-  if (!item?.prefix || !item?.suffix) {
-    return undefined;
-  }
-
-  return `${item.prefix}300x300${item.suffix}`;
-}
-
 export async function fetchNearbyRestaurants(center: Coordinates, radiusMeters = DEFAULT_RADIUS_METERS): Promise<Restaurant[]> {
-  const { clientId, clientSecret } = getFoursquareCredentials();
-  const url = new URL(FOURSQUARE_ENDPOINT);
+  const url = new URL(FOURSQUARE_ENDPOINT, window.location.origin);
+  url.searchParams.set("query", "restaurant");
   url.searchParams.set("ll", `${center.lat},${center.lng}`);
-  url.searchParams.set("intent", "browse");
   url.searchParams.set("radius", String(radiusMeters));
   url.searchParams.set("limit", String(MAX_RESULTS));
-  url.searchParams.set("categoryId", "4d4b7105d754a06374d81259");
-  url.searchParams.set("client_id", clientId);
-  url.searchParams.set("client_secret", clientSecret);
-  url.searchParams.set("v", DEFAULT_VERSION_DATE);
+  url.searchParams.set("fields", SEARCH_FIELDS);
+  url.searchParams.set("sort", "DISTANCE");
+  url.searchParams.set("open_now", "true");
 
   const response = await fetch(url.toString(), { method: "GET" });
 
@@ -139,16 +85,10 @@ export async function fetchNearbyRestaurants(center: Coordinates, radiusMeters =
 
   const data = (await response.json()) as FoursquareSearchResponse;
   const nowIso = new Date().toISOString();
-  const venues = data.response?.venues ?? [];
-  // Fetch one image per venue; on any failure we still return venue data without image.
-  const restaurants = await Promise.all(
-    venues.map(async (venue) => {
-      const imageUrl = await fetchVenuePhotoUrl(venue.id, clientId, clientSecret);
-      return toRestaurant(center, venue, nowIso, imageUrl);
-    })
-  );
+  const venues = data.results ?? [];
 
-  return restaurants
+  return venues
+    .map((venue) => toRestaurant(center, venue, nowIso))
     .filter((item): item is Restaurant => item !== null)
     .sort((a, b) => a.distanceMeters - b.distanceMeters)
     .slice(0, MAX_RESULTS);
