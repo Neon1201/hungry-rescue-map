@@ -3,7 +3,7 @@ import { RestaurantSheet } from "./components/RestaurantSheet";
 import { WeatherOverlay } from "./components/WeatherOverlay";
 import { buildPrediction } from "./services/predictionService";
 import { fetchNearbyRestaurants } from "./services/restaurantService";
-import { fetchTrafficSnapshot } from "./services/trafficService";
+import { fetchTrafficSnapshot, type TrafficSnapshot } from "./services/trafficService";
 import { fetchCurrentWeather, type WeatherCondition, type WeatherSnapshot } from "./services/weatherService";
 import type { Coordinates, Restaurant, RestaurantWithPrediction } from "./types";
 
@@ -121,6 +121,7 @@ export default function App() {
   const [center, setCenter] = useState<Coordinates>(DEFAULT_MAP_CENTER);
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
+  const [traffic, setTraffic] = useState<TrafficSnapshot | null>(null);
   const [trafficSummary, setTrafficSummary] = useState("Moderate traffic");
   const [searchKeyword, setSearchKeyword] = useState("");
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<string | null>(null);
@@ -183,12 +184,14 @@ export default function App() {
       try {
         const currentTraffic = await fetchTrafficSnapshot(center);
         if (!cancelled) {
+          setTraffic(currentTraffic);
           setTrafficSummary(
             `${trafficLabel(currentTraffic.status)} · ${currentTraffic.currentSpeedKph}/${currentTraffic.freeFlowSpeedKph} km/h`
           );
         }
       } catch {
         if (!cancelled) {
+          setTraffic(null);
           setTrafficSummary("Moderate traffic");
         }
       }
@@ -225,9 +228,9 @@ export default function App() {
   const restaurantsWithPrediction = useMemo<RestaurantWithPrediction[]>(() => {
     return restaurants.map((restaurant) => ({
       ...restaurant,
-      prediction: buildPrediction(restaurant)
+      prediction: buildPrediction(restaurant, { weather, traffic })
     }));
-  }, [restaurants]);
+  }, [restaurants, traffic, weather]);
 
   const filteredRestaurants = useMemo(() => {
     return restaurantsWithPrediction.filter((restaurant) => withinSearch(restaurant, searchKeyword));

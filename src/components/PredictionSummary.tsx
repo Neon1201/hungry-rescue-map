@@ -41,10 +41,6 @@ export function PredictionSummary({ prediction }: PredictionSummaryProps) {
           <dt className="text-slate-500">Recommended Ordering Time</dt>
           <dd className="font-semibold text-slate-900">{prediction.recommendedOrderTime}</dd>
         </div>
-        <div className="col-span-2">
-          <dt className="text-slate-500">Confidence</dt>
-          <dd className="font-semibold text-slate-900">{Math.round(prediction.confidence * 100)}%</dd>
-        </div>
       </dl>
     </div>
   );

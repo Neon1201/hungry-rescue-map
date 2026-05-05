@@ -22,7 +22,6 @@ export type WaitPrediction = {
   waitTimeRange: [number, number];
   ordersAheadRange: [number, number];
   recommendedOrderTime: string;
-  confidence: number;
   factors: string[];
 };
 
