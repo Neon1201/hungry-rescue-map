@@ -30,5 +30,6 @@ Use these versions by default unless a task requires otherwise:
 ## Repository structure
 
 ## Project rules
+- Bind the development server port to 5173
 - Prefer simple, explicit, maintainable code over clever abstractions
 - Current frontend UI work should use a light theme only
