@@ -16,6 +16,7 @@ const CENTER_OUTLINE_LAYER_ID = "center-outline-layer";
 const CENTER_RADIUS_METERS = 120;
 const BUILDING_EXTRUSION_LAYER_ID = "building-3d-layer";
 const TOMTOM_3D_BUILDING_LAYER_ID = "3D - Building";
+const SELECTED_MARKER_BORDER_COLOR = "#2563EB";
 
 type BuildingLayerCandidate = {
   source: string;
@@ -40,6 +41,11 @@ function formatBusynessLevel(level: BusynessLevel): string {
 function ordersAheadValue(restaurant: RestaurantWithPrediction): number {
   const [minOrders, maxOrders] = restaurant.prediction.ordersAheadRange;
   return Math.round((minOrders + maxOrders) / 2);
+}
+
+function formatOrdersAheadRange(restaurant: RestaurantWithPrediction): string {
+  const [minOrders, maxOrders] = restaurant.prediction.ordersAheadRange;
+  return `${minOrders}-${maxOrders} orders ahead`;
 }
 
 function ordersBarHeight(ordersAhead: number): number {
@@ -212,6 +218,7 @@ function applyMapMode(map: MapLibreMap, is3D: boolean): void {
 function markerNode(restaurant: RestaurantWithPrediction, selectedRestaurantId: string | null): HTMLDivElement {
   const isSelected = restaurant.id === selectedRestaurantId;
   const ordersAhead = ordersAheadValue(restaurant);
+  const ordersAheadLabel = formatOrdersAheadRange(restaurant);
   const tone = busynessTone(restaurant.prediction.busynessLevel);
   const barHeight = ordersBarHeight(ordersAhead);
   const node = document.createElement("div");
@@ -249,30 +256,31 @@ function markerNode(restaurant: RestaurantWithPrediction, selectedRestaurantId: 
 
   const card = divWithStyles({
     position: "absolute",
-    left: isSelected ? "-79px" : "-70px",
+    left: isSelected ? "-101px" : "-70px",
     bottom: "29px",
-    width: isSelected ? "158px" : "140px",
+    width: isSelected ? "202px" : "140px",
     display: "grid",
-    gridTemplateColumns: "1fr 28px",
-    gap: "8px",
+    gridTemplateColumns: isSelected ? "1fr 34px" : "1fr 28px",
+    gap: isSelected ? "10px" : "8px",
     alignItems: "end",
-    minHeight: isSelected ? "82px" : "74px",
-    padding: isSelected ? "10px 10px 9px 12px" : "9px 9px 8px 10px",
-    border: "1px solid rgba(178,182,189,0.4)",
+    minHeight: isSelected ? "94px" : "74px",
+    padding: isSelected ? "12px 12px 11px 14px" : "9px 9px 8px 10px",
+    border: isSelected ? `3px solid ${SELECTED_MARKER_BORDER_COLOR}` : "1px solid rgba(178,182,189,0.4)",
     borderRadius: "5px",
     background: "#ffffff",
-    boxShadow: "0 1px 1px rgba(97,104,117,0.05), 0 2px 2px rgba(97,104,117,0.05)",
-    outline: isSelected ? `2px solid ${tone}` : "none",
-    outlineOffset: "1px",
+    boxShadow: isSelected
+      ? "0 1px 1px rgba(97,104,117,0.08), 0 3px 8px rgba(59,61,69,0.16)"
+      : "0 1px 1px rgba(97,104,117,0.05), 0 2px 2px rgba(97,104,117,0.05)",
+    outline: "none",
     pointerEvents: "auto"
   });
 
   const content = divWithStyles({ minWidth: "0" });
   const name = divWithStyles({
-    maxWidth: "98px",
+    maxWidth: isSelected ? "132px" : "98px",
     overflow: "hidden",
     color: "#000000",
-    fontSize: isSelected ? "13px" : "12px",
+    fontSize: isSelected ? "14px" : "12px",
     fontWeight: "700",
     lineHeight: "1.18",
     textOverflow: "ellipsis",
@@ -281,20 +289,20 @@ function markerNode(restaurant: RestaurantWithPrediction, selectedRestaurantId: 
   name.textContent = restaurant.name;
 
   const orders = divWithStyles({
-    marginTop: "5px",
+    marginTop: isSelected ? "7px" : "5px",
     color: "#3b3d45",
-    fontSize: isSelected ? "12px" : "11px",
-    fontWeight: "700",
-    lineHeight: "1.25",
+    fontSize: isSelected ? "15px" : "11px",
+    fontWeight: "800",
+    lineHeight: "1.15",
     whiteSpace: "nowrap"
   });
-  orders.textContent = `${ordersAhead} orders ahead`;
+  orders.textContent = ordersAheadLabel;
 
   const status = divWithStyles({
     display: "inline-flex",
     alignItems: "center",
     gap: "4px",
-    marginTop: "5px",
+    marginTop: isSelected ? "7px" : "5px",
     color: "#656a76",
     fontSize: "9px",
     fontWeight: "700",
@@ -314,16 +322,16 @@ function markerNode(restaurant: RestaurantWithPrediction, selectedRestaurantId: 
     display: "flex",
     alignItems: "end",
     justifyContent: "center",
-    width: "28px",
-    height: "62px",
+    width: isSelected ? "34px" : "28px",
+    height: isSelected ? "72px" : "62px",
     borderRadius: "4px",
     background: "#f1f2f3",
     border: "1px solid rgba(178,182,189,0.28)",
     padding: "3px"
   });
   const bar = divWithStyles({
-    width: isSelected ? "20px" : "18px",
-    height: `${barHeight}px`,
+    width: isSelected ? "24px" : "18px",
+    height: `${isSelected ? Math.min(barHeight + 8, 68) : barHeight}px`,
     borderRadius: "3px 3px 2px 2px",
     background: tone
   });
