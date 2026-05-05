@@ -335,7 +335,7 @@ export default function App() {
               className="w-full rounded-full border border-slate-200 bg-white px-3 py-2 text-sm outline-none ring-sky-200 transition focus:border-sky-300 focus:ring-4"
             />
           </label>
-          {["All Cuisines", "Open Now", "Any Wait Time", "More Filters"].map((label) => (
+          {["All Cuisines", "Any Wait Time", "More Filters"].map((label) => (
             <button key={label} type="button" className="shrink-0 rounded-full px-3 py-2 text-sm text-slate-700 hover:bg-slate-100">
               {label}
             </button>

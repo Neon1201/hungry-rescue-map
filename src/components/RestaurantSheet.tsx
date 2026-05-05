@@ -64,12 +64,9 @@ export function RestaurantSheet({ restaurants, selectedRestaurantId, onSelectRes
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
                     <p className="truncate text-base font-semibold text-slate-900">{restaurant.name}</p>
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${restaurant.isOpen ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
-                      {restaurant.isOpen ? "Open" : "Closed"}
-                    </span>
                   </div>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    {restaurant.category} - {formatDistance(restaurant.distanceMeters)} - Rating {restaurant.rating.toFixed(1)}
+                    {restaurant.category} - {formatDistance(restaurant.distanceMeters)}
                   </p>
                   <div className="mt-2 flex items-end justify-between">
                     <div>

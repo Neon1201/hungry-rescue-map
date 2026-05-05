@@ -60,9 +60,6 @@ function toRestaurant(center: Coordinates, venue: FoursquareVenue, nowIso: strin
     category: toCategory(venue.categories),
     position,
     distanceMeters: venue.distance ?? distanceMeters(center, position),
-    // The open_now filter excludes places without open-hours data from the response.
-    isOpen: true,
-    rating: 4.0,
     lastUpdatedAt: nowIso
   };
 }

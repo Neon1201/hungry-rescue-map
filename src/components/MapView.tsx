@@ -336,7 +336,7 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
       const popupHtml = `
         <div style="font-size:12px;line-height:1.4;">
           <div style="font-weight:700;">${restaurant.name}</div>
-          <div>${restaurant.category} - ${restaurant.isOpen ? "Open" : "Closed"}</div>
+          <div>${restaurant.category}</div>
           <div>Wait: ${restaurant.prediction.waitTimeRange[0]}-${restaurant.prediction.waitTimeRange[1]} min</div>
         </div>
       `;

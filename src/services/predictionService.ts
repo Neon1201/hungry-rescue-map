@@ -200,10 +200,7 @@ function estimateOrdersAhead(waitRange: [number, number], minutesPerOrder: numbe
   return [low, high];
 }
 
-function recommendationFor(level: BusynessLevel, isOpen: boolean): string {
-  if (!isOpen) {
-    return "Restaurant closed. Check nearby open options.";
-  }
+function recommendationFor(level: BusynessLevel): string {
   if (level === "high") {
     return "Wait 20-30 minutes for a shorter line.";
   }
@@ -216,16 +213,6 @@ function recommendationFor(level: BusynessLevel, isOpen: boolean): string {
 export function buildPrediction(restaurant: Restaurant, context: PredictionContext = {}): WaitPrediction {
   const now = context.now ?? new Date();
   const category = categoryProfile(restaurant.category);
-
-  if (!restaurant.isOpen) {
-    return {
-      busynessLevel: "low",
-      waitTimeRange: [5, 10],
-      ordersAheadRange: [1, 2],
-      recommendedOrderTime: recommendationFor("low", false),
-      factors: ["Restaurant is closed.", category.factor]
-    };
-  }
 
   // Demand and wait are separated so traffic affects total wait without overstating kitchen queue size.
   const timeSignal = scoreTimeDemand(now);
@@ -240,7 +227,7 @@ export function buildPrediction(restaurant: Restaurant, context: PredictionConte
     busynessLevel,
     waitTimeRange: waitRange,
     ordersAheadRange,
-    recommendedOrderTime: recommendationFor(busynessLevel, true),
+    recommendedOrderTime: recommendationFor(busynessLevel),
     factors: [timeSignal.factor, category.factor, weatherSignal.factor, trafficSignal.factor]
   };
 }
