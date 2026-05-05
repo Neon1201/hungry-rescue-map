@@ -58,23 +58,75 @@ function categoryProfile(category: string): CategoryProfile {
   };
 }
 
-function scoreTimeDemand(now: Date): ScoreSignal {
+function isMorningFocusedCategory(category: string): boolean {
+  const normalized = category.toLowerCase();
+  return normalized.includes("breakfast") || normalized.includes("cafe") || normalized.includes("coffee") || normalized.includes("bakery");
+}
+
+function scoreTimeDemand(now: Date, category: string): ScoreSignal {
   const hour = now.getHours();
+  const timeOfDay = hour + now.getMinutes() / 60;
   const day = now.getDay();
   const isWeekend = day === 0 || day === 6;
-  const isLunch = hour >= 11 && hour <= 13;
-  const isDinner = hour >= 18 && hour <= 20;
+  const isBreakfastCore = timeOfDay >= 8 && timeOfDay < 9.5;
+  const isBreakfastShoulder = (timeOfDay >= 7.5 && timeOfDay < 8) || (timeOfDay >= 9.5 && timeOfDay < 10.5);
+  const isLunchCore = timeOfDay >= 11.5 && timeOfDay < 13.5;
+  const isLunchShoulder = (timeOfDay >= 11 && timeOfDay < 11.5) || (timeOfDay >= 13.5 && timeOfDay < 14.5);
+  const isDinnerCore = timeOfDay >= 18 && timeOfDay < 20;
+  const isDinnerShoulder = (timeOfDay >= 17 && timeOfDay < 18) || (timeOfDay >= 20 && timeOfDay < 21);
 
-  if (isLunch) {
+  if (isBreakfastCore) {
+    if (isMorningFocusedCategory(category)) {
+      return {
+        score: isWeekend ? 16 : 14,
+        factor: "Breakfast peak is strongly increasing demand for morning-focused venues."
+      };
+    }
     return {
-      score: isWeekend ? 18 : 22,
-      factor: "Lunch peak is increasing order demand."
+      score: -34,
+      factor: "Breakfast hours are lowering regular restaurant demand."
     };
   }
-  if (isDinner) {
+  if (isBreakfastShoulder) {
+    if (isMorningFocusedCategory(category)) {
+      return {
+        score: isWeekend ? 8 : 6,
+        factor: "Breakfast shoulder hours are moderately increasing demand for morning-focused venues."
+      };
+    }
     return {
-      score: isWeekend ? 28 : 24,
-      factor: "Dinner peak is increasing order demand."
+      score: -34,
+      factor: "Morning off-peak hours are lowering regular restaurant demand."
+    };
+  }
+  if (isLunchCore) {
+    return {
+      score: isWeekend ? 22 : 26,
+      factor: "Lunch peak is strongly increasing order demand."
+    };
+  }
+  if (isLunchShoulder) {
+    return {
+      score: isWeekend ? 8 : 8,
+      factor: "Lunch shoulder hours are moderately increasing order demand."
+    };
+  }
+  if (isDinnerCore) {
+    if (isMorningFocusedCategory(category)) {
+      return {
+        score: 8,
+        factor: "Dinner demand is limited for morning-focused venues."
+      };
+    }
+    return {
+      score: isWeekend ? 30 : 26,
+      factor: "Dinner peak is strongly increasing order demand."
+    };
+  }
+  if (isDinnerShoulder) {
+    return {
+      score: isWeekend ? 12 : 10,
+      factor: "Dinner shoulder hours are moderately increasing order demand."
     };
   }
   if (hour >= 21 || hour <= 7) {
@@ -194,8 +246,11 @@ function estimateWaitRange(demandScore: number, trafficMinutes: number): [number
 }
 
 function estimateOrdersAhead(waitRange: [number, number], minutesPerOrder: number): [number, number] {
-  const low = clamp(Math.floor(waitRange[0] / minutesPerOrder), 1, MAX_ORDERS_AHEAD);
-  const high = clamp(Math.ceil(waitRange[1] / minutesPerOrder), low + 1, MAX_ORDERS_AHEAD);
+  // Queue estimates should be tighter than wait estimates because kitchen time varies per order.
+  const midpointOrders = Math.round(((waitRange[0] + waitRange[1]) / 2) / minutesPerOrder);
+  const uncertainty = midpointOrders >= 10 ? 2 : 1;
+  const low = clamp(midpointOrders - uncertainty, 1, MAX_ORDERS_AHEAD);
+  const high = clamp(midpointOrders + uncertainty, low + 1, MAX_ORDERS_AHEAD);
 
   return [low, high];
 }
@@ -215,7 +270,7 @@ export function buildPrediction(restaurant: Restaurant, context: PredictionConte
   const category = categoryProfile(restaurant.category);
 
   // Demand and wait are separated so traffic affects total wait without overstating kitchen queue size.
-  const timeSignal = scoreTimeDemand(now);
+  const timeSignal = scoreTimeDemand(now, restaurant.category);
   const weatherSignal = scoreWeatherDemand(context.weather);
   const trafficSignal = trafficWaitAdjustment(context.traffic);
   const demandScore = BASE_DEMAND_SCORE + timeSignal.score + category.demandScore + weatherSignal.score + stableNoise(restaurant.id, now);
