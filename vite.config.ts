@@ -19,6 +19,14 @@ type LocalApiResponse = {
 type LocalApiHandler = (request: unknown, response: LocalApiResponse) => Promise<void>;
 
 const FOURSQUARE_SEARCH_ROUTE = "/api/foursquare/places/search";
+const OPEN_METEO_FORECAST_ROUTE = "/api/open-meteo/forecast";
+const TOMTOM_FLOW_ROUTE = "/api/tomtom/traffic/flow-segment";
+
+const LOCAL_API_HANDLERS: Record<string, string> = {
+  [FOURSQUARE_SEARCH_ROUTE]: "api/foursquare/places/search.js",
+  [OPEN_METEO_FORECAST_ROUTE]: "api/open-meteo/forecast.js",
+  [TOMTOM_FLOW_ROUTE]: "api/tomtom/traffic/flow-segment.js"
+};
 
 function createLocalApiResponse(response: {
   statusCode: number;
@@ -55,6 +63,7 @@ function createLocalApiResponse(response: {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "");
   process.env.VITE_FOURSQUARE_API_KEY ??= env.VITE_FOURSQUARE_API_KEY;
+  process.env.VITE_TOMTOM_API_KEY ??= env.VITE_TOMTOM_API_KEY;
 
   return {
     plugins: [
@@ -63,15 +72,16 @@ export default defineConfig(({ mode }) => {
         configureServer(server) {
           server.middlewares.use(async (request, response, next) => {
             const requestUrl = (request as { url?: string }).url;
-            if (!requestUrl?.startsWith(FOURSQUARE_SEARCH_ROUTE)) {
+            const route = Object.keys(LOCAL_API_HANDLERS).find((apiRoute) => requestUrl?.startsWith(apiRoute));
+            if (!route) {
               next();
               return;
             }
 
-            // Reuse the production Vercel handler during local Vite development.
+            // Reuse production Vercel handlers during local Vite development.
             const rootPath = process.cwd().replace(/\\/g, "/");
             const filePrefix = rootPath.startsWith("/") ? "file://" : "file:///";
-            const handlerUrl = `${filePrefix}${rootPath}/api/foursquare/places/search.js`;
+            const handlerUrl = `${filePrefix}${rootPath}/${LOCAL_API_HANDLERS[route]}`;
             const { default: handler } = (await import(handlerUrl)) as { default: LocalApiHandler };
             await handler(request, createLocalApiResponse(response));
           });

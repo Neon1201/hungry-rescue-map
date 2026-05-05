@@ -10,8 +10,8 @@ export type WeatherSnapshot = {
 };
 
 type OpenMeteoCurrent = {
-  temperature_2m: number;
-  weather_code: number;
+  temperature_2m?: number | null;
+  weather_code?: number | null;
 };
 
 type OpenMeteoResponse = {
@@ -106,7 +106,7 @@ function weatherCondition(code: number): WeatherCondition {
 }
 
 export async function fetchCurrentWeather(center: Coordinates): Promise<WeatherSnapshot> {
-  const url = new URL("https://api.open-meteo.com/v1/forecast");
+  const url = new URL("/api/open-meteo/forecast", window.location.origin);
   url.searchParams.set("latitude", String(center.lat));
   url.searchParams.set("longitude", String(center.lng));
   url.searchParams.set("current", "temperature_2m,weather_code");
@@ -121,10 +121,14 @@ export async function fetchCurrentWeather(center: Coordinates): Promise<WeatherS
     throw new Error("Open-Meteo missing current weather");
   }
 
+  const temperature = data.current.temperature_2m;
   const weatherCode = data.current.weather_code;
+  if (typeof temperature !== "number" || typeof weatherCode !== "number") {
+    throw new Error("Open-Meteo returned invalid current weather");
+  }
 
   return {
-    temperatureC: Math.round(data.current.temperature_2m),
+    temperatureC: Math.round(temperature),
     summary: weatherSummary(weatherCode),
     weatherCode,
     condition: weatherCondition(weatherCode)

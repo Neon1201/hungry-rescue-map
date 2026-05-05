@@ -16,16 +16,7 @@ type TomTomFlowResponse = {
   };
 };
 
-const TOMTOM_FLOW_ENDPOINT = "https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/10/json";
-
-function getTomTomApiKey(): string {
-  const key = import.meta.env.VITE_TOMTOM_API_KEY?.trim();
-  if (!key) {
-    throw new Error("Missing TomTom API key. Set VITE_TOMTOM_API_KEY.");
-  }
-
-  return key;
-}
+const TOMTOM_FLOW_ENDPOINT = "/api/tomtom/traffic/flow-segment";
 
 function toStatus(currentSpeed: number, freeFlowSpeed: number, roadClosure?: boolean): TrafficSnapshot["status"] {
   if (roadClosure) {
@@ -46,9 +37,7 @@ function toStatus(currentSpeed: number, freeFlowSpeed: number, roadClosure?: boo
 }
 
 export async function fetchTrafficSnapshot(center: Coordinates): Promise<TrafficSnapshot> {
-  const key = getTomTomApiKey();
-  const url = new URL(TOMTOM_FLOW_ENDPOINT);
-  url.searchParams.set("key", key);
+  const url = new URL(TOMTOM_FLOW_ENDPOINT, window.location.origin);
   url.searchParams.set("point", `${center.lat},${center.lng}`);
   url.searchParams.set("unit", "kmph");
 
