@@ -40,6 +40,7 @@ Use these versions by default unless a task requires otherwise:
 - React 19.2
 - TypeScript 5.9
 - Tailwind CSS 4.2
+- Playwright 1.59.1
 - RESTful style APIs
 - Api:
     - Map: OpenStreetMap tiles

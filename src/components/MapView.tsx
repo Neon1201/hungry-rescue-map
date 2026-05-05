@@ -17,12 +17,15 @@ const CENTER_RADIUS_METERS = 120;
 const BUILDING_EXTRUSION_LAYER_ID = "building-3d-layer";
 const TOMTOM_3D_BUILDING_LAYER_ID = "3D - Building";
 const SELECTED_MARKER_BORDER_COLOR = "#2563EB";
+const COMPARISON_FILTER_OPERATORS = new Set(["<", "<=", ">", ">="]);
 
 type BuildingLayerCandidate = {
   source: string;
   sourceLayer: string;
   beforeLayerId?: string;
 };
+
+type StyleExpression = [string, ...unknown[]];
 
 function busynessTone(level: BusynessLevel): string {
   if (level === "high") {
@@ -63,6 +66,81 @@ function divWithStyles(styles: Partial<CSSStyleDeclaration>): HTMLDivElement {
 
 function getTomTomStyleUrl(): string {
   return import.meta.env.VITE_TOMTOM_STYLE_URL?.trim() ?? "";
+}
+
+function isExpression(value: unknown): value is StyleExpression {
+  return Array.isArray(value) && typeof value[0] === "string";
+}
+
+function collectReadProperties(expression: unknown, properties = new Set<string>()): Set<string> {
+  if (!isExpression(expression)) {
+    return properties;
+  }
+
+  if (expression[0] === "get" && typeof expression[1] === "string") {
+    properties.add(expression[1]);
+    return properties;
+  }
+
+  expression.forEach((item) => collectReadProperties(item, properties));
+  return properties;
+}
+
+function notNullFilter(property: string): unknown[] {
+  return ["!=", ["typeof", ["get", property]], "null"];
+}
+
+function sanitizeNumericFilterExpression(expression: unknown): unknown {
+  if (!isExpression(expression)) {
+    return expression;
+  }
+
+  const [operator, ...args] = expression;
+  const nextExpression = [operator, ...args.map((arg) => sanitizeNumericFilterExpression(arg))];
+  if (!COMPARISON_FILTER_OPERATORS.has(operator)) {
+    return nextExpression;
+  }
+
+  const readProperties = Array.from(collectReadProperties(expression));
+  if (readProperties.length === 0) {
+    return nextExpression;
+  }
+
+  return ["all", ...readProperties.map(notNullFilter), nextExpression];
+}
+
+function normalizeTomTom3DFilter(filter: unknown): maplibregl.FilterSpecification | undefined {
+  if (!Array.isArray(filter) || filter[0] !== "all") {
+    return sanitizeNumericFilterExpression(filter) as maplibregl.FilterSpecification | undefined;
+  }
+
+  const normalizedFilter = filter.filter((item) => item !== false);
+  return sanitizeNumericFilterExpression(normalizedFilter) as maplibregl.FilterSpecification;
+}
+
+function sanitizeTomTomStyle(style: maplibregl.StyleSpecification): maplibregl.StyleSpecification {
+  return {
+    ...style,
+    layers: style.layers.map((layer) => {
+      const currentFilter = "filter" in layer ? normalizeTomTom3DFilter(layer.filter) : undefined;
+      if (layer.id !== TOMTOM_3D_BUILDING_LAYER_ID) {
+        return currentFilter ? ({ ...layer, filter: currentFilter } as maplibregl.LayerSpecification) : layer;
+      }
+
+      const currentPaint = "paint" in layer && layer.paint ? layer.paint : {};
+
+      // Some TomTom building tiles include height fields with null values; MapLibre needs numeric extrusion values.
+      return {
+        ...layer,
+        filter: currentFilter,
+        paint: {
+          ...currentPaint,
+          "fill-extrusion-base": ["number", ["get", "ground_height"], 0],
+          "fill-extrusion-height": ["number", ["get", "height"], 4]
+        }
+      } as maplibregl.LayerSpecification;
+    })
+  };
 }
 
 function circlePolygon(center: Coordinates, radiusMeters: number, points = 64): GeoJSON.Feature<GeoJSON.Polygon> {
@@ -173,8 +251,8 @@ function addBuildingExtrusionLayer(map: MapLibreMap): void {
       minzoom: 15,
       paint: {
         "fill-extrusion-color": "#DCE2EB",
-        "fill-extrusion-height": ["coalesce", ["get", "render_height"], ["get", "height"], 0],
-        "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], ["get", "min_height"], 0],
+        "fill-extrusion-height": ["number", ["get", "render_height"], ["get", "height"], 0],
+        "fill-extrusion-base": ["number", ["get", "render_min_height"], ["get", "min_height"], 0],
         "fill-extrusion-opacity": 0.8
       }
     },
@@ -384,7 +462,6 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: styleUrl,
       center: [center.lng, center.lat],
       zoom: 14,
       pitch: is3D ? 55 : 0,
@@ -401,6 +478,10 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
       normalizeTomTomBuildingLayer(map);
       addBuildingExtrusionLayer(map);
       applyMapMode(map, is3D);
+    });
+
+    map.setStyle(styleUrl, {
+      transformStyle: (_previousStyle, nextStyle) => sanitizeTomTomStyle(nextStyle)
     });
 
     const userMarkerElement = userLocationMarkerNode();
