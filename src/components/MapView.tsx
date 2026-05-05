@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import maplibregl, { type Map as MapLibreMap, type Marker as MapLibreMarker } from "maplibre-gl";
-import type { Coordinates, RestaurantWithPrediction } from "../types";
+import type { BusynessLevel, Coordinates, RestaurantWithPrediction } from "../types";
 
 type MapViewProps = {
   center: Coordinates;
@@ -23,14 +23,36 @@ type BuildingLayerCandidate = {
   beforeLayerId?: string;
 };
 
-function markerColor(waitMax: number): string {
-  if (waitMax <= 15) {
-    return "#78C972";
+function busynessTone(level: BusynessLevel): string {
+  if (level === "high") {
+    return "#731e25";
   }
-  if (waitMax <= 30) {
-    return "#F5B700";
+  if (level === "medium") {
+    return "#bb5a00";
   }
-  return "#FF7A2F";
+  return "#1f8f4d";
+}
+
+function formatBusynessLevel(level: BusynessLevel): string {
+  return level.toUpperCase();
+}
+
+function ordersAheadValue(restaurant: RestaurantWithPrediction): number {
+  const [minOrders, maxOrders] = restaurant.prediction.ordersAheadRange;
+  return Math.round((minOrders + maxOrders) / 2);
+}
+
+function ordersBarHeight(ordersAhead: number): number {
+  const minHeight = 18;
+  const maxHeight = 58;
+  const cappedOrders = Math.min(Math.max(ordersAhead, 0), 20);
+  return minHeight + Math.round((cappedOrders / 20) * (maxHeight - minHeight));
+}
+
+function divWithStyles(styles: Partial<CSSStyleDeclaration>): HTMLDivElement {
+  const node = document.createElement("div");
+  Object.assign(node.style, styles);
+  return node;
 }
 
 function getTomTomStyleUrl(): string {
@@ -189,14 +211,127 @@ function applyMapMode(map: MapLibreMap, is3D: boolean): void {
 
 function markerNode(restaurant: RestaurantWithPrediction, selectedRestaurantId: string | null): HTMLDivElement {
   const isSelected = restaurant.id === selectedRestaurantId;
+  const ordersAhead = ordersAheadValue(restaurant);
+  const tone = busynessTone(restaurant.prediction.busynessLevel);
+  const barHeight = ordersBarHeight(ordersAhead);
   const node = document.createElement("div");
-  node.style.width = isSelected ? "26px" : "22px";
-  node.style.height = isSelected ? "26px" : "22px";
-  node.style.borderRadius = "9999px";
-  node.style.background = markerColor(restaurant.prediction.waitTimeRange[1]);
-  node.style.border = "3px solid #fff";
-  node.style.boxShadow = "0 2px 6px rgba(15,23,42,0.25)";
+  node.style.position = "relative";
+  node.style.width = isSelected ? "158px" : "140px";
+  node.style.height = isSelected ? "111px" : "103px";
   node.style.cursor = "pointer";
+  node.style.fontFamily = "system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif";
+  node.style.zIndex = isSelected ? "3" : "1";
+
+  const connector = divWithStyles({
+    position: "absolute",
+    left: "50%",
+    bottom: "9px",
+    width: "1px",
+    height: "20px",
+    background: "rgba(59,61,69,0.32)",
+    transform: "translateX(-50%)",
+    pointerEvents: "none"
+  });
+
+  const anchor = divWithStyles({
+    position: "absolute",
+    left: "50%",
+    bottom: "0",
+    width: "15px",
+    height: "15px",
+    borderRadius: "9999px",
+    border: "3px solid #ffffff",
+    background: tone,
+    boxShadow: "0 1px 1px rgba(97,104,117,0.05), 0 2px 2px rgba(97,104,117,0.05)",
+    transform: "translateX(-50%)",
+    pointerEvents: "none"
+  });
+
+  const card = divWithStyles({
+    position: "absolute",
+    top: "0",
+    left: "0",
+    right: "0",
+    display: "grid",
+    gridTemplateColumns: "1fr 28px",
+    gap: "8px",
+    alignItems: "end",
+    minHeight: isSelected ? "82px" : "74px",
+    padding: isSelected ? "10px 10px 9px 12px" : "9px 9px 8px 10px",
+    border: "1px solid rgba(178,182,189,0.4)",
+    borderRadius: "5px",
+    background: "#ffffff",
+    boxShadow: "0 1px 1px rgba(97,104,117,0.05), 0 2px 2px rgba(97,104,117,0.05)",
+    outline: isSelected ? `2px solid ${tone}` : "none",
+    outlineOffset: "1px",
+    pointerEvents: "none"
+  });
+
+  const content = divWithStyles({ minWidth: "0" });
+  const name = divWithStyles({
+    maxWidth: "98px",
+    overflow: "hidden",
+    color: "#000000",
+    fontSize: isSelected ? "13px" : "12px",
+    fontWeight: "700",
+    lineHeight: "1.18",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap"
+  });
+  name.textContent = restaurant.name;
+
+  const orders = divWithStyles({
+    marginTop: "5px",
+    color: "#3b3d45",
+    fontSize: isSelected ? "12px" : "11px",
+    fontWeight: "700",
+    lineHeight: "1.25",
+    whiteSpace: "nowrap"
+  });
+  orders.textContent = `${ordersAhead} orders ahead`;
+
+  const status = divWithStyles({
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "4px",
+    marginTop: "5px",
+    color: "#656a76",
+    fontSize: "9px",
+    fontWeight: "700",
+    letterSpacing: "1.1px",
+    lineHeight: "1",
+    textTransform: "uppercase"
+  });
+  const statusSwatch = divWithStyles({
+    width: "6px",
+    height: "6px",
+    borderRadius: "2px",
+    background: tone
+  });
+  status.append(statusSwatch, formatBusynessLevel(restaurant.prediction.busynessLevel));
+
+  const barTrack = divWithStyles({
+    display: "flex",
+    alignItems: "end",
+    justifyContent: "center",
+    width: "28px",
+    height: "62px",
+    borderRadius: "4px",
+    background: "#f1f2f3",
+    border: "1px solid rgba(178,182,189,0.28)",
+    padding: "3px"
+  });
+  const bar = divWithStyles({
+    width: isSelected ? "20px" : "18px",
+    height: `${barHeight}px`,
+    borderRadius: "3px 3px 2px 2px",
+    background: tone
+  });
+
+  content.append(name, orders, status);
+  barTrack.append(bar);
+  card.append(content, barTrack);
+  node.append(connector, anchor, card);
   return node;
 }
 
@@ -341,7 +476,7 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
         </div>
       `;
 
-      const marker = new maplibregl.Marker({ element: el })
+      const marker = new maplibregl.Marker({ element: el, anchor: "bottom", offset: [0, 8] })
         .setLngLat([restaurant.position.lng, restaurant.position.lat])
         .setPopup(new maplibregl.Popup({ offset: 15 }).setHTML(popupHtml))
         .addTo(map);
