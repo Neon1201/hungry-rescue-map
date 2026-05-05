@@ -216,18 +216,18 @@ function markerNode(restaurant: RestaurantWithPrediction, selectedRestaurantId: 
   const barHeight = ordersBarHeight(ordersAhead);
   const node = document.createElement("div");
   node.style.position = "relative";
-  node.style.width = isSelected ? "158px" : "140px";
-  node.style.height = isSelected ? "111px" : "103px";
+  node.style.width = "0";
+  node.style.height = "0";
   node.style.cursor = "pointer";
   node.style.fontFamily = "system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif";
   node.style.zIndex = isSelected ? "3" : "1";
 
   const connector = divWithStyles({
     position: "absolute",
-    left: "50%",
-    bottom: "9px",
+    left: "0",
+    top: "-29px",
     width: "1px",
-    height: "20px",
+    height: "21px",
     background: "rgba(59,61,69,0.32)",
     transform: "translateX(-50%)",
     pointerEvents: "none"
@@ -235,23 +235,23 @@ function markerNode(restaurant: RestaurantWithPrediction, selectedRestaurantId: 
 
   const anchor = divWithStyles({
     position: "absolute",
-    left: "50%",
-    bottom: "0",
+    left: "0",
+    top: "0",
     width: "15px",
     height: "15px",
     borderRadius: "9999px",
     border: "3px solid #ffffff",
     background: tone,
     boxShadow: "0 1px 1px rgba(97,104,117,0.05), 0 2px 2px rgba(97,104,117,0.05)",
-    transform: "translateX(-50%)",
-    pointerEvents: "none"
+    transform: "translate(-50%, -50%)",
+    pointerEvents: "auto"
   });
 
   const card = divWithStyles({
     position: "absolute",
-    top: "0",
-    left: "0",
-    right: "0",
+    left: isSelected ? "-79px" : "-70px",
+    bottom: "29px",
+    width: isSelected ? "158px" : "140px",
     display: "grid",
     gridTemplateColumns: "1fr 28px",
     gap: "8px",
@@ -264,7 +264,7 @@ function markerNode(restaurant: RestaurantWithPrediction, selectedRestaurantId: 
     boxShadow: "0 1px 1px rgba(97,104,117,0.05), 0 2px 2px rgba(97,104,117,0.05)",
     outline: isSelected ? `2px solid ${tone}` : "none",
     outlineOffset: "1px",
-    pointerEvents: "none"
+    pointerEvents: "auto"
   });
 
   const content = divWithStyles({ minWidth: "0" });
@@ -476,7 +476,7 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
         </div>
       `;
 
-      const marker = new maplibregl.Marker({ element: el, anchor: "bottom", offset: [0, 8] })
+      const marker = new maplibregl.Marker({ element: el, anchor: "center" })
         .setLngLat([restaurant.position.lng, restaurant.position.lat])
         .setPopup(new maplibregl.Popup({ offset: 15 }).setHTML(popupHtml))
         .addTo(map);
