@@ -33,7 +33,7 @@ The current project includes:
 
 - Add targeted tests for `predictionService.ts`.
 - Add API handler tests with mocked upstream responses.
-- Add browser smoke tests for the main map flow.
+- Wire the installed Playwright dependency into a real browser smoke-test setup for the main map flow.
 - Fix the restaurant distance formatter so units match the calculation.
 - Decide whether `PredictionSummary` should be mounted or removed.
 

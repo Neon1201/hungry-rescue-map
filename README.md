@@ -13,16 +13,18 @@ Hungry Rescue Map is a React and Vite web app for exploring nearby restaurants a
 
 ## Tech Stack
 
-- Node.js 22 LTS
-- Vite 8
-- React 19.2
-- TypeScript 5.9
-- Tailwind CSS 4.2
-- MapLibre GL for map rendering
+- Node.js 22 LTS as the local runtime target
+- Vite 8.0.10
+- React and React DOM 19.2.5
+- TypeScript 5.9.3
+- Tailwind CSS 4.2.4 with `@tailwindcss/vite`
+- MapLibre GL 5.24.0 for map rendering
 - Foursquare Places API for restaurant search
 - Open-Meteo for weather
 - TomTom Traffic API for traffic flow and TomTom Map Maker style tiles
 - Vercel-style serverless API handlers for upstream API proxying
+
+Playwright 1.59.1 is installed as a development dependency, but the project does not currently include Playwright test scripts, configuration, or test files.
 
 ## Quick Start
 
@@ -77,7 +79,7 @@ http://localhost:5173
 
 ## Current Implementation Notes
 
-The original product notes mention OpenStreetMap and Overpass as possible data sources. The current codebase uses MapLibre with a TomTom style URL for map rendering and Foursquare Places for restaurant search. If those providers change, update `src/components/MapView.tsx`, `src/services/restaurantService.ts`, the API handlers under `api/`, and the relevant docs together.
+The current codebase uses MapLibre with a TomTom style URL for map rendering and Foursquare Places for restaurant search. If those providers change, update `src/components/MapView.tsx`, `src/services/restaurantService.ts`, the API handlers under `api/`, and the relevant docs together.
 
 ## Validation
 

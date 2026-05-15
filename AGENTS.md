@@ -44,11 +44,13 @@ Required local environment variables are documented in `docs/development.md`.
 Use these versions by default unless a task requires otherwise:
 
 - Node.js 22 LTS
-- Vite 8
-- React 19.2
-- TypeScript 5.9
-- Tailwind CSS 4.2
-- Playwright 1.59.1
+- Vite 8.0.10
+- React 19.2.5
+- React DOM 19.2.5
+- TypeScript 5.9.3
+- Tailwind CSS 4.2.4
+- MapLibre GL 5.24.0
+- Playwright 1.59.1 is installed, but no Playwright test suite is currently configured
 - RESTful style APIs
 - Api:
     - Map: MapLibre GL with TomTom Map Maker style URL

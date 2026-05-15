@@ -7,6 +7,20 @@ Use these versions unless a task specifically requires otherwise:
 - Node.js 22 LTS
 - npm from the Node.js 22 toolchain
 
+The current lockfile resolves the main project tools to:
+
+| Technology | Resolved Version | Actual Project Usage |
+| --- | --- | --- |
+| Vite | `8.0.10` | Dev server and production build. |
+| React | `19.2.5` | UI runtime. |
+| React DOM | `19.2.5` | Browser rendering. |
+| TypeScript | `5.9.3` | Type-checking through `tsc -b`. |
+| Tailwind CSS | `4.2.4` | Utility CSS through `@import "tailwindcss"`. |
+| `@tailwindcss/vite` | `4.2.4` | Vite Tailwind plugin. |
+| `@vitejs/plugin-react` | `5.2.0` | Vite React plugin. |
+| MapLibre GL | `5.24.0` | Map rendering and markers. |
+| Playwright | `1.59.1` | Installed only; no test script, config, or tests are currently wired into the project. |
+
 ## Install
 
 ```bash
@@ -94,6 +108,8 @@ Use the smallest relevant validation first:
 - Documentation-only changes: `npm run build`.
 - API handler changes: `npm run build`, then manually call the changed `/api/...` route through the dev server.
 - UI changes: `npm run build`, then run the dev server and inspect desktop and mobile layouts.
+
+There is currently no configured lint command or automated test command in `package.json`.
 
 ## Coding Style
 

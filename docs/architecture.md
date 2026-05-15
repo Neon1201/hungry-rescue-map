@@ -4,6 +4,8 @@
 
 Hungry Rescue Map is a client-first Vite application with small same-origin API proxy handlers. The browser owns UI state, geolocation, map interactions, search filtering, and prediction rendering. Serverless handlers keep third-party API credentials out of browser requests where possible.
 
+The implemented frontend stack is Vite 8.0.10, React 19.2.5, TypeScript 5.9.3, Tailwind CSS 4.2.4, and MapLibre GL 5.24.0.
+
 ```text
 Browser
   -> React app in src/
