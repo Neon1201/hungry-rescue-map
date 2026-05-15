@@ -29,6 +29,14 @@
 
 Use these commands when you need to start the app locally:
 
+```bash
+npm install
+cp .env.example .env
+npm run dev -- --host 0.0.0.0 --port 5173
+```
+
+Required local environment variables are documented in `docs/development.md`.
+
 --- 
 
 ## Tech stack
@@ -43,13 +51,22 @@ Use these versions by default unless a task requires otherwise:
 - Playwright 1.59.1
 - RESTful style APIs
 - Api:
-    - Map: OpenStreetMap tiles
-    - Restaurant: Overpass API
+    - Map: MapLibre GL with TomTom Map Maker style URL
+    - Restaurant: Foursquare Places API
     - Weather: Open-Meteo
     - Traffic: TomTom Traffic API
 --- 
 
 ## Repository structure
+
+- `src/`: React frontend source.
+- `src/components/`: Map, restaurant sheet, prediction, and weather UI components.
+- `src/services/`: Restaurant, weather, traffic, and prediction service modules.
+- `api/`: Vercel-compatible API handlers for third-party provider proxying.
+- `server/`: Shared server-side API proxy helpers.
+- `docs/`: Project documentation for product, setup, architecture, APIs, prediction model, UI, deployment, and roadmap.
+- `dist/`: Generated production build output. Do not edit by hand.
+- `node_modules/`: Installed dependencies. Do not edit by hand.
 
 ## Project rules
 - Bind the development server port to 5173

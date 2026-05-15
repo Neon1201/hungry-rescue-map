@@ -1,0 +1,102 @@
+# API Reference
+
+## Overview
+
+The app uses same-origin API routes as thin proxies to third-party providers. This keeps provider-specific authentication out of most frontend code and gives local development the same request shape as production.
+
+## Routes
+
+### `GET /api/foursquare/places/search`
+
+Proxies to Foursquare Places Search.
+
+Implementation: `api/foursquare/places/search.js`
+
+Required environment variable: `VITE_FOURSQUARE_API_KEY`
+
+Common query parameters sent by `src/services/restaurantService.ts`:
+
+| Parameter | Example | Description |
+| --- | --- | --- |
+| `query` | `restaurant` | Search term. |
+| `ll` | `37.7749,-122.4194` | Latitude and longitude. |
+| `radius` | `3000` | Search radius in meters. |
+| `limit` | `30` | Maximum results. |
+| `fields` | `fsq_place_id,name,latitude,longitude,categories,distance` | Requested response fields. |
+| `sort` | `DISTANCE` | Result ordering. |
+| `open_now` | `true` | Limit to currently open venues. |
+
+The handler adds:
+
+- `Authorization: Bearer <VITE_FOURSQUARE_API_KEY>`
+- `X-Places-Api-Version: 2025-06-17`
+
+### `GET /api/open-meteo/forecast`
+
+Proxies to Open-Meteo Forecast.
+
+Implementation: `api/open-meteo/forecast.js`
+
+Required environment variable: none
+
+Common query parameters sent by `src/services/weatherService.ts`:
+
+| Parameter | Example | Description |
+| --- | --- | --- |
+| `latitude` | `37.7749` | Latitude. |
+| `longitude` | `-122.4194` | Longitude. |
+| `current` | `temperature_2m,weather_code` | Current weather fields. |
+
+### `GET /api/tomtom/traffic/flow-segment`
+
+Proxies to TomTom Traffic Flow Segment Data.
+
+Implementation: `api/tomtom/traffic/flow-segment.js`
+
+Required environment variable: `VITE_TOMTOM_API_KEY`
+
+Common query parameters sent by `src/services/trafficService.ts`:
+
+| Parameter | Example | Description |
+| --- | --- | --- |
+| `point` | `37.7749,-122.4194` | Latitude and longitude. |
+| `unit` | `kmph` | Speed unit. |
+
+The handler adds `key=<VITE_TOMTOM_API_KEY>` to the upstream request.
+
+## Supported Methods
+
+All handlers support:
+
+- `GET`
+- `OPTIONS` for preflight responses
+
+Unsupported methods return `405` with:
+
+```json
+{ "error": "Method not allowed" }
+```
+
+## Shared Handler Behavior
+
+`server/apiProxy.js` provides shared helpers:
+
+- `resolveRequestUrl`: resolves a request URL against the incoming host.
+- `copySearchParams`: forwards all incoming query parameters to the upstream URL.
+- `handleCorsPreflight`: handles `OPTIONS` requests with `204`.
+- `requireGetMethod`: rejects non-GET methods.
+- `sendUpstreamResponse`: forwards upstream status, content type, and body.
+
+## Local Development
+
+`vite.config.ts` maps the API routes above to their handler files using Vite middleware. This means the frontend can call `/api/...` in local development without a separate backend server.
+
+## Production Deployment
+
+On Vercel, the files under `api/` are deployed as serverless functions. Configure the same environment variables in the Vercel project settings.
+
+## Security Notes
+
+- Do not expose Foursquare or TomTom Traffic API keys in source control.
+- `VITE_TOMTOM_STYLE_URL` is visible to the browser by design; treat it as a public style URL, not a secret.
+- If adding a provider that requires a secret, add a server-side API handler instead of calling it directly from React.

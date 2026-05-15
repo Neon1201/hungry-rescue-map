@@ -1,5 +1,9 @@
 # Design System Inspired by HashiCorp
 
+## Project Adaptation
+
+This file is a visual reference for the product's crisp enterprise-map feel, not a strict implementation contract. Hungry Rescue Map currently follows the repository rule that frontend UI should remain light-themed only, so apply the density, spacing, restrained borders, and information hierarchy from this reference without introducing dark-mode sections unless a future task explicitly requests them.
+
 ## 1. Visual Theme & Atmosphere
 
 HashiCorp's website is enterprise infrastructure made tangible — a design system that must communicate the complexity of cloud infrastructure management while remaining approachable. The visual language splits between two modes: a clean white light-mode for informational sections and a dramatic dark-mode (`#15181e`, `#0d0e12`) for hero areas and product showcases, creating a day/night duality that mirrors the "build in light, deploy in dark" developer workflow.
