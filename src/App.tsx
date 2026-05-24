@@ -96,6 +96,23 @@ function WeatherStatusIcon({ condition }: { condition: WeatherCondition }) {
   );
 }
 
+function SearchIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5 text-slate-500" aria-hidden="true">
+      <circle cx="11" cy="11" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.9" />
+      <path d="m15.4 15.4 4.2 4.2" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.9" />
+    </svg>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5 text-slate-500" aria-hidden="true">
+      <path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.9" />
+    </svg>
+  );
+}
+
 export default function App() {
   const [center, setCenter] = useState<Coordinates>(DEFAULT_MAP_CENTER);
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
@@ -115,6 +132,7 @@ export default function App() {
   const [dragOffset, setDragOffset] = useState(0);
   const suggestionRequestId = useRef(0);
   const suppressSuggestionFetchRef = useRef(false);
+  const hasLocationQuery = locationQuery.trim().length > 0;
 
   const handleLocationChange = useCallback((nextCenter: Coordinates) => {
     setCenter((currentCenter) => (isSameCenter(currentCenter, nextCenter) ? currentCenter : nextCenter));
@@ -229,6 +247,46 @@ export default function App() {
     }
   }, [restaurantsWithPrediction, selectedRestaurantId]);
 
+  const executeLocationSearch = useCallback(async () => {
+    const query = locationQuery.trim();
+    if (query.length < 2) {
+      setLocationSuggestions([]);
+      setIsSuggestionOpen(false);
+      setIsSearchingSuggestions(false);
+      return;
+    }
+
+    const requestId = suggestionRequestId.current + 1;
+    suggestionRequestId.current = requestId;
+    setIsSearchingSuggestions(true);
+    setLocationSearchError(null);
+    setIsSuggestionOpen(true);
+
+    try {
+      const suggestions = await searchLocationSuggestions(query, center);
+      if (suggestionRequestId.current !== requestId) {
+        return;
+      }
+
+      setLocationSuggestions(suggestions);
+      setIsSuggestionOpen(true);
+      if (suggestions.length === 0) {
+        setLocationSearchError("Location not found");
+      }
+    } catch {
+      if (suggestionRequestId.current !== requestId) {
+        return;
+      }
+      setLocationSuggestions([]);
+      setIsSuggestionOpen(false);
+      setLocationSearchError("Search failed");
+    } finally {
+      if (suggestionRequestId.current === requestId) {
+        setIsSearchingSuggestions(false);
+      }
+    }
+  }, [center, locationQuery]);
+
   useEffect(() => {
     if (suppressSuggestionFetchRef.current) {
       setIsSuggestionOpen(false);
@@ -244,42 +302,14 @@ export default function App() {
       return;
     }
 
-    setIsSuggestionOpen(true);
     const timer = window.setTimeout(async () => {
-      const requestId = suggestionRequestId.current + 1;
-      suggestionRequestId.current = requestId;
-      setIsSearchingSuggestions(true);
-      setLocationSearchError(null);
-
-      try {
-        const suggestions = await searchLocationSuggestions(query, center);
-        if (suggestionRequestId.current !== requestId) {
-          return;
-        }
-
-        setLocationSuggestions(suggestions);
-        setIsSuggestionOpen(true);
-        if (suggestions.length === 0) {
-          setLocationSearchError("Location not found");
-        }
-      } catch {
-        if (suggestionRequestId.current !== requestId) {
-          return;
-        }
-        setLocationSuggestions([]);
-        setIsSuggestionOpen(false);
-        setLocationSearchError("Search failed");
-      } finally {
-        if (suggestionRequestId.current === requestId) {
-          setIsSearchingSuggestions(false);
-        }
-      }
+      await executeLocationSearch();
     }, 120);
 
     return () => {
       window.clearTimeout(timer);
     };
-  }, [center, locationQuery]);
+  }, [center, executeLocationSearch, locationQuery]);
 
   const applyLocationSuggestion = (suggestion: LocationSuggestion) => {
     suppressSuggestionFetchRef.current = true;
@@ -356,6 +386,13 @@ export default function App() {
             Recommended
           </button>
         </div>
+        <div className="mb-4 flex flex-wrap gap-2">
+          {["All Cuisines", "Any Wait Time"].map((label) => (
+            <button key={label} type="button" className="shrink-0 rounded-full border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-100">
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="min-h-0 flex-1">
           <RestaurantSheet
             restaurants={restaurantsWithPrediction}
@@ -368,44 +405,64 @@ export default function App() {
       <header className="absolute left-1/2 top-3 z-[1001] -translate-x-1/2">
         <div className="relative max-w-[calc(100vw-1.5rem)] sm:max-w-[calc(100vw-2rem)]">
           <div className="flex items-center gap-2 overflow-x-auto rounded-full border border-white/60 bg-white/90 p-2 shadow-lg backdrop-blur">
-            <label className="min-w-[170px]">
-            <span className="sr-only">Search location</span>
-            <input
-              value={locationQuery}
-              onChange={(event) => {
-                suppressSuggestionFetchRef.current = false;
-                setLocationQuery(event.target.value);
-                if (locationSearchError) {
-                  setLocationSearchError(null);
-                }
-              }}
-              placeholder="Search location"
-              aria-invalid={locationSearchError ? "true" : "false"}
-              aria-expanded={isSuggestionOpen ? "true" : "false"}
-              aria-autocomplete="list"
-              onFocus={() => {
-                if (locationSuggestions.length > 0) {
-                  setIsSuggestionOpen(true);
-                }
-              }}
-              onBlur={() => {
-                window.setTimeout(() => setIsSuggestionOpen(false), 120);
-              }}
-              className="w-full rounded-full border border-slate-200 bg-white px-3 py-2 text-sm outline-none ring-sky-200 transition focus:border-sky-300 focus:ring-4"
-            />
-            </label>
-            <button
-              type="button"
-              disabled
-              className="shrink-0 rounded-full border border-slate-200 px-3 py-2 text-sm text-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isSearchingSuggestions ? "Searching..." : "Search"}
-            </button>
-            {["All Cuisines", "Any Wait Time", "More Filters"].map((label) => (
-              <button key={label} type="button" className="shrink-0 rounded-full px-3 py-2 text-sm text-slate-700 hover:bg-slate-100">
-                {label}
+            <label className="relative min-w-[260px] sm:min-w-[340px]">
+              <span className="sr-only">Search location</span>
+              <button
+                type="button"
+                aria-label="Search location"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  suppressSuggestionFetchRef.current = false;
+                  void executeLocationSearch();
+                }}
+                className={`absolute top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-700 transition-all duration-200 hover:bg-slate-100 ${
+                  hasLocationQuery ? "right-10" : "right-2"
+                }`}
+              >
+                <SearchIcon />
               </button>
-            ))}
+              <input
+                value={locationQuery}
+                onChange={(event) => {
+                  suppressSuggestionFetchRef.current = false;
+                  setLocationQuery(event.target.value);
+                  if (locationSearchError) {
+                    setLocationSearchError(null);
+                  }
+                }}
+                placeholder="Search location"
+                aria-invalid={locationSearchError ? "true" : "false"}
+                aria-expanded={isSuggestionOpen ? "true" : "false"}
+                aria-autocomplete="list"
+                onFocus={() => {
+                  if (locationSuggestions.length > 0) {
+                    setIsSuggestionOpen(true);
+                  }
+                }}
+                onBlur={() => {
+                  window.setTimeout(() => setIsSuggestionOpen(false), 120);
+                }}
+                className="w-full rounded-full border border-slate-200 bg-white py-2 pl-3 pr-20 text-sm outline-none ring-sky-200 transition focus:border-sky-300 focus:ring-4"
+              />
+              <button
+                type="button"
+                aria-label="Clear location search"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  suppressSuggestionFetchRef.current = false;
+                  setLocationQuery("");
+                  setLocationSuggestions([]);
+                  setIsSuggestionOpen(false);
+                  setLocationSearchError(null);
+                  setIsSearchingSuggestions(false);
+                }}
+                className={`absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-700 transition-all duration-200 hover:bg-slate-100 ${
+                  hasLocationQuery ? "scale-100 opacity-100" : "pointer-events-none scale-75 opacity-0"
+                }`}
+              >
+                <CloseIcon />
+              </button>
+            </label>
           </div>
           {isSuggestionOpen && (isSearchingSuggestions || locationSuggestions.length > 0) ? (
             <ul className="absolute left-0 right-0 mt-2 max-h-64 overflow-y-auto rounded-2xl border border-white/70 bg-white/95 p-1 shadow-xl backdrop-blur">
