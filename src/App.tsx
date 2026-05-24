@@ -6,6 +6,7 @@ import { searchLocationSuggestions, type LocationSuggestion } from "./services/l
 import { fetchNearbyRestaurants } from "./services/restaurantService";
 import { fetchTrafficSnapshot, type TrafficSnapshot } from "./services/trafficService";
 import { fetchCurrentWeather, type WeatherCondition, type WeatherSnapshot } from "./services/weatherService";
+import { fetchRouteCoordinates } from "./services/routingService";
 import type { Coordinates, Restaurant, RestaurantWithPrediction } from "./types";
 
 const MapView = lazy(() => import("./components/MapView").then((module) => ({ default: module.MapView })));
@@ -130,6 +131,7 @@ export default function App() {
   const [selectedCuisines, setSelectedCuisines] = useState<string[]>([]);
   const [isWaitTimeMenuOpen, setIsWaitTimeMenuOpen] = useState(false);
   const [selectedWaitLevels, setSelectedWaitLevels] = useState<Array<"low" | "medium" | "high">>([]);
+  const [routeCoordinates, setRouteCoordinates] = useState<Coordinates[]>([]);
   const cuisineFilterRef = useRef<HTMLDivElement | null>(null);
   const waitTimeFilterRef = useRef<HTMLDivElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -259,6 +261,11 @@ export default function App() {
     return filtered;
   }, [restaurantsWithPrediction, selectedCuisines, selectedWaitLevels]);
 
+  const selectedRestaurant = useMemo(
+    () => filteredRestaurantsWithPrediction.find((restaurant) => restaurant.id === selectedRestaurantId) ?? null,
+    [filteredRestaurantsWithPrediction, selectedRestaurantId]
+  );
+
   useEffect(() => {
     if (filteredRestaurantsWithPrediction.length === 0) {
       setSelectedRestaurantId(null);
@@ -267,7 +274,7 @@ export default function App() {
 
     const hasSelectedRestaurant = filteredRestaurantsWithPrediction.some((restaurant) => restaurant.id === selectedRestaurantId);
     if (!hasSelectedRestaurant) {
-      setSelectedRestaurantId(filteredRestaurantsWithPrediction[0].id);
+      setSelectedRestaurantId(null);
     }
   }, [filteredRestaurantsWithPrediction, selectedRestaurantId]);
 
@@ -366,6 +373,34 @@ export default function App() {
     }
   }, [restaurantsWithPrediction.length]);
 
+  useEffect(() => {
+    if (!selectedRestaurant) {
+      setRouteCoordinates([]);
+      return;
+    }
+
+    const destination = selectedRestaurant.position;
+    let cancelled = false;
+
+    async function loadRoute() {
+      try {
+        const coordinates = await fetchRouteCoordinates(center, destination);
+        if (!cancelled) {
+          setRouteCoordinates(coordinates);
+        }
+      } catch {
+        if (!cancelled) {
+          setRouteCoordinates([]);
+        }
+      }
+    }
+
+    void loadRoute();
+    return () => {
+      cancelled = true;
+    };
+  }, [center, selectedRestaurant]);
+
   const applyLocationSuggestion = (suggestion: LocationSuggestion) => {
     suppressSuggestionFetchRef.current = true;
     setLocationQuery(suggestion.address);
@@ -426,6 +461,7 @@ export default function App() {
             center={center}
             restaurants={filteredRestaurantsWithPrediction}
             selectedRestaurantId={selectedRestaurantId}
+            routeCoordinates={routeCoordinates}
             onSelectRestaurant={setSelectedRestaurantId}
             onLocationChange={handleLocationChange}
           />
@@ -433,7 +469,7 @@ export default function App() {
         <WeatherOverlay condition={weather?.condition ?? "cloudy"} />
       </div>
 
-      <aside className="absolute left-4 top-4 bottom-4 z-[1001] hidden w-[370px] rounded-[28px] border border-white/50 bg-white/85 p-4 shadow-2xl backdrop-blur lg:flex lg:flex-col">
+      <aside id="restaurant-panel" className="absolute left-4 top-4 bottom-4 z-[1001] hidden w-[370px] rounded-[28px] border border-white/50 bg-white/85 p-4 shadow-2xl backdrop-blur lg:flex lg:flex-col">
         <div className="mb-4">
           <h1 className="text-[32px] font-bold tracking-tight text-slate-900">Hungry Rescue</h1>
           <p className="text-sm text-slate-500">Find restaurants. Skip the wait.</p>
@@ -529,7 +565,7 @@ export default function App() {
         </div>
       </aside>
 
-      <header className="absolute left-1/2 top-3 z-[1001] -translate-x-1/2">
+      <header id="location-search-overlay" className="absolute left-1/2 top-3 z-[1001] -translate-x-1/2">
         <div className="relative max-w-[calc(100vw-1.5rem)] sm:max-w-[calc(100vw-2rem)]">
           <div className="flex items-center gap-2 overflow-x-auto rounded-full border border-white/60 bg-white/90 p-2 shadow-lg backdrop-blur">
             <label className="relative min-w-[260px] sm:min-w-[340px]">
@@ -626,7 +662,7 @@ export default function App() {
         <p className="text-sm text-slate-700">Dinner Peak 5 PM - 8 PM</p>
       </section>
 
-      <div className="absolute inset-x-3 bottom-0 top-[76px] z-[1001] lg:hidden pointer-events-none">
+      <div id="mobile-sheet-panel" className="absolute inset-x-3 bottom-0 top-[76px] z-[1001] lg:hidden pointer-events-none">
         <div
           className="pointer-events-auto h-full touch-none"
           style={{ transform: mobileTranslateY, transition: isDragging ? "none" : "transform 220ms ease-out" }}

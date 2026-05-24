@@ -3,7 +3,7 @@ import type { BusynessLevel, RestaurantWithPrediction } from "../types";
 type RestaurantSheetProps = {
   restaurants: RestaurantWithPrediction[];
   selectedRestaurantId: string | null;
-  onSelectRestaurant: (restaurantId: string) => void;
+  onSelectRestaurant: (restaurantId: string | null) => void;
 };
 
 function formatDistance(distanceMeters: number): string {
@@ -99,14 +99,14 @@ export function RestaurantSheet({ restaurants, selectedRestaurantId, onSelectRes
                     type="button"
                     onClick={(event) => {
                       event.stopPropagation();
-                      onSelectRestaurant(restaurant.id);
+                      onSelectRestaurant(isActive ? null : restaurant.id);
                     }}
                     className={`inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[2px] rotate-45 border transition @min-[520px]:h-8 @min-[520px]:w-8 ${
                       isActive
                         ? "border-cyan-700 bg-white text-cyan-700"
                         : "border-cyan-600 bg-cyan-600 text-white hover:border-cyan-700 hover:bg-cyan-700"
                     }`}
-                    aria-label={`Start navigation to ${restaurant.name}`}
+                    aria-label={isActive ? `Cancel navigation to ${restaurant.name}` : `Start navigation to ${restaurant.name}`}
                   >
                     <svg viewBox="0 0 24 24" className="h-6.5 w-6.5 -rotate-45 @min-[520px]:h-6 @min-[520px]:w-6" aria-hidden="true">
                       <path

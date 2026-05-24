@@ -6,7 +6,8 @@ type MapViewProps = {
   center: Coordinates;
   restaurants: RestaurantWithPrediction[];
   selectedRestaurantId: string | null;
-  onSelectRestaurant: (restaurantId: string) => void;
+  routeCoordinates: Coordinates[];
+  onSelectRestaurant: (restaurantId: string | null) => void;
   onLocationChange: (center: Coordinates) => void;
 };
 
@@ -14,9 +15,13 @@ const CENTER_SOURCE_ID = "center-source";
 const CENTER_FILL_LAYER_ID = "center-fill-layer";
 const CENTER_OUTLINE_LAYER_ID = "center-outline-layer";
 const CENTER_RADIUS_METERS = 120;
+const ROUTE_SOURCE_ID = "route-source";
+const ROUTE_LAYER_ID = "route-layer";
 const BUILDING_EXTRUSION_LAYER_ID = "building-3d-layer";
 const TOMTOM_3D_BUILDING_LAYER_ID = "3D - Building";
 const SELECTED_MARKER_BORDER_COLOR = "#2563EB";
+const SELECTED_CARD_LEFT_OVERHANG_PX = 114;
+const SELECTED_CARD_TOP_OVERHANG_PX = 136;
 const COMPARISON_FILTER_OPERATORS = new Set(["<", "<=", ">", ">="]);
 
 type BuildingLayerCandidate = {
@@ -206,6 +211,169 @@ function updateCenterCircle(map: MapLibreMap, center: Coordinates): void {
       "line-color": "#3B82F6",
       "line-width": 2
     }
+  });
+}
+
+function updateRouteLine(map: MapLibreMap, coordinates: Coordinates[]): void {
+  const routeData: GeoJSON.Feature<GeoJSON.LineString> = {
+    type: "Feature",
+    geometry: {
+      type: "LineString",
+      coordinates: coordinates.map((point) => [point.lng, point.lat])
+    },
+    properties: {}
+  };
+
+  const source = map.getSource(ROUTE_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
+  if (source) {
+    source.setData(routeData);
+    return;
+  }
+
+  map.addSource(ROUTE_SOURCE_ID, {
+    type: "geojson",
+    data: routeData
+  });
+
+  map.addLayer({
+    id: ROUTE_LAYER_ID,
+    type: "line",
+    source: ROUTE_SOURCE_ID,
+    paint: {
+      "line-color": "#2563EB",
+      "line-width": 5,
+      "line-opacity": 0.9
+    },
+    layout: {
+      "line-cap": "round",
+      "line-join": "round"
+    }
+  });
+}
+
+function clearRouteLine(map: MapLibreMap): void {
+  if (map.getLayer(ROUTE_LAYER_ID)) {
+    map.removeLayer(ROUTE_LAYER_ID);
+  }
+  if (map.getSource(ROUTE_SOURCE_ID)) {
+    map.removeSource(ROUTE_SOURCE_ID);
+  }
+}
+
+function distanceMeters(from: Coordinates, to: Coordinates): number {
+  const earthRadius = 6_371_000;
+  const lat1 = (from.lat * Math.PI) / 180;
+  const lat2 = (to.lat * Math.PI) / 180;
+  const dLat = lat2 - lat1;
+  const dLng = ((to.lng - from.lng) * Math.PI) / 180;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * earthRadius * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function routeDistanceMeters(coordinates: Coordinates[]): number {
+  let total = 0;
+  for (let i = 1; i < coordinates.length; i += 1) {
+    total += distanceMeters(coordinates[i - 1], coordinates[i]);
+  }
+  return total;
+}
+
+function routeMaxZoom(totalDistanceMeters: number): number {
+  if (totalDistanceMeters < 900) {
+    return 16.2;
+  }
+  if (totalDistanceMeters < 3_000) {
+    return 15.3;
+  }
+  if (totalDistanceMeters < 9_000) {
+    return 14.4;
+  }
+  return 13.2;
+}
+
+function hasOverlap(a: DOMRect, b: DOMRect): boolean {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+function getTopOcclusion(mapRect: DOMRect, elementId: string): number {
+  const overlay = document.getElementById(elementId);
+  if (!overlay) {
+    return 0;
+  }
+  const rect = overlay.getBoundingClientRect();
+  if (!hasOverlap(mapRect, rect)) {
+    return 0;
+  }
+  return Math.max(0, Math.min(rect.bottom, mapRect.bottom) - mapRect.top);
+}
+
+function getLeftOcclusion(mapRect: DOMRect, elementId: string): number {
+  const overlay = document.getElementById(elementId);
+  if (!overlay) {
+    return 0;
+  }
+  const rect = overlay.getBoundingClientRect();
+  if (!hasOverlap(mapRect, rect)) {
+    return 0;
+  }
+  return Math.max(0, Math.min(rect.right, mapRect.right) - mapRect.left);
+}
+
+function getBottomOcclusion(mapRect: DOMRect, elementId: string): number {
+  const overlay = document.getElementById(elementId);
+  if (!overlay) {
+    return 0;
+  }
+  const rect = overlay.getBoundingClientRect();
+  if (!hasOverlap(mapRect, rect)) {
+    return 0;
+  }
+  return Math.max(0, mapRect.bottom - Math.max(rect.top, mapRect.top));
+}
+
+function fitRouteBounds(map: MapLibreMap, coordinates: Coordinates[]): void {
+  if (coordinates.length < 2) {
+    return;
+  }
+
+  const bounds = new maplibregl.LngLatBounds(
+    [coordinates[0].lng, coordinates[0].lat],
+    [coordinates[0].lng, coordinates[0].lat]
+  );
+
+  for (const point of coordinates) {
+    bounds.extend([point.lng, point.lat]);
+  }
+
+  const container = map.getContainer();
+  const width = container.clientWidth;
+  const height = container.clientHeight;
+  const mapRect = container.getBoundingClientRect();
+  const isDesktop = width >= 1024;
+  const searchOcclusion = getTopOcclusion(mapRect, "location-search-overlay");
+  const panelOcclusion = isDesktop ? getLeftOcclusion(mapRect, "restaurant-panel") : 0;
+  const mobileSheetOcclusion = isDesktop ? 0 : getBottomOcclusion(mapRect, "mobile-sheet-panel");
+  const boundaryTop = Math.max(0, searchOcclusion);
+  const boundaryLeft = Math.max(0, panelOcclusion);
+
+  const padding = {
+    // Hard boundaries requested by product behavior:
+    // desktop left starts at panel's right edge; top starts at search bar bottom.
+    // Also reserve selected-marker expanded card overhang so it stays fully visible.
+    top: isDesktop
+      ? Math.max(16, boundaryTop + SELECTED_CARD_TOP_OVERHANG_PX)
+      : Math.max(90, boundaryTop + SELECTED_CARD_TOP_OVERHANG_PX),
+    right: Math.max(24, Math.round(width * 0.06)),
+    bottom: isDesktop ? Math.max(56, Math.round(height * 0.12)) : Math.max(128, mobileSheetOcclusion + 28),
+    left: isDesktop
+      ? Math.max(24, boundaryLeft + SELECTED_CARD_LEFT_OVERHANG_PX)
+      : Math.max(24, Math.round(width * 0.08))
+  };
+  const totalDistance = routeDistanceMeters(coordinates);
+  map.fitBounds(bounds, {
+    padding,
+    duration: 500,
+    maxZoom: routeMaxZoom(totalDistance)
   });
 }
 
@@ -445,12 +613,19 @@ function userLocationMarkerNode(): HTMLDivElement {
   return node;
 }
 
-export function MapView({ center, restaurants, selectedRestaurantId, onSelectRestaurant, onLocationChange }: MapViewProps) {
+export function MapView({
+  center,
+  restaurants,
+  selectedRestaurantId,
+  routeCoordinates,
+  onSelectRestaurant,
+  onLocationChange
+}: MapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const userMarkerRef = useRef<MapLibreMarker | null>(null);
   const markersRef = useRef<MapLibreMarker[]>([]);
-  const [is3D, setIs3D] = useState(true);
+  const [is3D, setIs3D] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
   const styleUrl = getTomTomStyleUrl();
   const controlButtonClass =
@@ -507,6 +682,7 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
     userMarkerRef.current = userMarker;
 
     return () => {
+      clearRouteLine(map);
       userMarker.remove();
       userMarkerRef.current = null;
       markersRef.current.forEach((marker) => marker.remove());
@@ -544,6 +720,36 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
 
     map.once("load", () => applyMapMode(map, is3D));
   }, [is3D]);
+
+  useEffect(() => {
+    if (!selectedRestaurantId) {
+      return;
+    }
+    setIs3D(false);
+  }, [selectedRestaurantId]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) {
+      return;
+    }
+
+    const syncRoute = () => {
+      if (routeCoordinates.length >= 2) {
+        updateRouteLine(map, routeCoordinates);
+        fitRouteBounds(map, routeCoordinates);
+      } else {
+        clearRouteLine(map);
+      }
+    };
+
+    if (map.isStyleLoaded()) {
+      syncRoute();
+      return;
+    }
+
+    map.once("load", syncRoute);
+  }, [routeCoordinates]);
 
   useEffect(() => {
     const map = mapRef.current;
