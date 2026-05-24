@@ -36,6 +36,11 @@ export function RestaurantSheet({ restaurants, selectedRestaurantId, onSelectRes
   return (
     <section className="h-full rounded-[24px] border border-slate-200/80 bg-white/95 p-3 shadow-2xl backdrop-blur">
       <div className="space-y-3 overflow-y-auto pr-1 h-full">
+        {restaurants.length === 0 ? (
+          <div className="flex h-full min-h-44 items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white px-4 text-center">
+            <p className="text-sm font-medium text-slate-600">No restaurants available right now.</p>
+          </div>
+        ) : null}
         {restaurants.map((restaurant) => {
           const isActive = restaurant.id === selectedRestaurantId;
           const wait = restaurant.prediction.waitTimeRange;
@@ -87,9 +92,6 @@ export function RestaurantSheet({ restaurants, selectedRestaurantId, onSelectRes
             </button>
           );
         })}
-        <button type="button" className="w-full rounded-xl border border-dashed border-slate-300 py-2 text-sm font-semibold text-sky-600">
-          Show more restaurants
-        </button>
       </div>
     </section>
   );

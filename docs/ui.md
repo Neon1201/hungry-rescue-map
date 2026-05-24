@@ -13,6 +13,7 @@ Desktop layout:
 - Full-screen map background.
 - Left restaurant sheet.
 - Top centered search and filter bar.
+- Left sheet quick filters with a wait-time menu that supports multi-select (`low`, `medium`, `high`).
 - Bottom weather, traffic, and peak-time context strip.
 
 Mobile layout:

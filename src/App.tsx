@@ -126,6 +126,12 @@ export default function App() {
   const [locationSearchError, setLocationSearchError] = useState<string | null>(null);
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<string | null>(null);
   const [sheetState, setSheetState] = useState<"peek" | "half" | "full">("peek");
+  const [isCuisineMenuOpen, setIsCuisineMenuOpen] = useState(false);
+  const [selectedCuisines, setSelectedCuisines] = useState<string[]>([]);
+  const [isWaitTimeMenuOpen, setIsWaitTimeMenuOpen] = useState(false);
+  const [selectedWaitLevels, setSelectedWaitLevels] = useState<Array<"low" | "medium" | "high">>([]);
+  const cuisineFilterRef = useRef<HTMLDivElement | null>(null);
+  const waitTimeFilterRef = useRef<HTMLDivElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const dragStartY = useRef<number | null>(null);
   const dragStartOffset = useRef(0);
@@ -235,17 +241,35 @@ export default function App() {
     }));
   }, [restaurants, traffic, weather]);
 
+  const availableCuisines = useMemo<string[]>(() => {
+    return Array.from(new Set(restaurantsWithPrediction.map((restaurant) => restaurant.category))).sort((a, b) => a.localeCompare(b));
+  }, [restaurantsWithPrediction]);
+
+  const filteredRestaurantsWithPrediction = useMemo<RestaurantWithPrediction[]>(() => {
+    let filtered = restaurantsWithPrediction;
+
+    if (selectedCuisines.length > 0) {
+      filtered = filtered.filter((restaurant) => selectedCuisines.includes(restaurant.category));
+    }
+
+    if (selectedWaitLevels.length > 0) {
+      filtered = filtered.filter((restaurant) => selectedWaitLevels.includes(restaurant.prediction.busynessLevel));
+    }
+
+    return filtered;
+  }, [restaurantsWithPrediction, selectedCuisines, selectedWaitLevels]);
+
   useEffect(() => {
-    if (restaurantsWithPrediction.length === 0) {
+    if (filteredRestaurantsWithPrediction.length === 0) {
       setSelectedRestaurantId(null);
       return;
     }
 
-    const hasSelectedRestaurant = restaurantsWithPrediction.some((restaurant) => restaurant.id === selectedRestaurantId);
+    const hasSelectedRestaurant = filteredRestaurantsWithPrediction.some((restaurant) => restaurant.id === selectedRestaurantId);
     if (!hasSelectedRestaurant) {
-      setSelectedRestaurantId(restaurantsWithPrediction[0].id);
+      setSelectedRestaurantId(filteredRestaurantsWithPrediction[0].id);
     }
-  }, [restaurantsWithPrediction, selectedRestaurantId]);
+  }, [filteredRestaurantsWithPrediction, selectedRestaurantId]);
 
   const executeLocationSearch = useCallback(async () => {
     const query = locationQuery.trim();
@@ -311,6 +335,37 @@ export default function App() {
     };
   }, [center, executeLocationSearch, locationQuery]);
 
+  useEffect(() => {
+    if (!isCuisineMenuOpen && !isWaitTimeMenuOpen) {
+      return;
+    }
+
+    const handlePointerDownOutside = (event: globalThis.PointerEvent) => {
+      const target = event.target as Node;
+      const clickedCuisineFilter = cuisineFilterRef.current?.contains(target) ?? false;
+      const clickedWaitTimeFilter = waitTimeFilterRef.current?.contains(target) ?? false;
+
+      if (!clickedCuisineFilter) {
+        setIsCuisineMenuOpen(false);
+      }
+      if (!clickedWaitTimeFilter) {
+        setIsWaitTimeMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDownOutside);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDownOutside);
+    };
+  }, [isCuisineMenuOpen, isWaitTimeMenuOpen]);
+
+  useEffect(() => {
+    if (restaurantsWithPrediction.length === 0) {
+      setIsCuisineMenuOpen(false);
+      setSelectedCuisines([]);
+    }
+  }, [restaurantsWithPrediction.length]);
+
   const applyLocationSuggestion = (suggestion: LocationSuggestion) => {
     suppressSuggestionFetchRef.current = true;
     setLocationQuery(suggestion.address);
@@ -321,6 +376,9 @@ export default function App() {
   };
 
   const weatherLabel = weather ? `${weather.temperatureC}°C - ${weather.summary}` : "Weather unavailable";
+  const cuisineFilterLabel = selectedCuisines.length === 0 ? "All Cuisines" : `Cuisines (${selectedCuisines.length})`;
+  const waitTimeFilterLabel = selectedWaitLevels.length === 0 ? "Any Busyness Level" : `Busyness (${selectedWaitLevels.length})`;
+  const isCuisineFilterDisabled = restaurantsWithPrediction.length === 0;
 
   const baseOffset = sheetState === "peek" ? 78 : sheetState === "half" ? 380 : 740;
   const mobileTranslateY = `translateY(calc(100% - ${baseOffset}px + ${dragOffset}px))`;
@@ -366,7 +424,7 @@ export default function App() {
         <Suspense fallback={<div className="h-full w-full bg-slate-100" />}>
           <MapView
             center={center}
-            restaurants={restaurantsWithPrediction}
+            restaurants={filteredRestaurantsWithPrediction}
             selectedRestaurantId={selectedRestaurantId}
             onSelectRestaurant={setSelectedRestaurantId}
             onLocationChange={handleLocationChange}
@@ -380,22 +438,91 @@ export default function App() {
           <h1 className="text-[32px] font-bold tracking-tight text-slate-900">Hungry Rescue</h1>
           <p className="text-sm text-slate-500">Find restaurants. Skip the wait.</p>
         </div>
-        <div className="mb-3 flex items-center justify-between">
-          <p className="text-sm text-slate-500">Sort by</p>
-          <button type="button" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700">
-            Recommended
-          </button>
-        </div>
-        <div className="mb-4 flex flex-wrap gap-2">
-          {["All Cuisines", "Any Wait Time"].map((label) => (
-            <button key={label} type="button" className="shrink-0 rounded-full border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-100">
-              {label}
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <p className="text-sm text-slate-500">Filer</p>
+          <div ref={cuisineFilterRef} className="relative">
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={isCuisineMenuOpen ? "true" : "false"}
+              disabled={isCuisineFilterDisabled}
+              onClick={() => setIsCuisineMenuOpen((current) => !current)}
+              className={`shrink-0 rounded-full border px-3 py-2 text-sm transition ${
+                isCuisineMenuOpen || selectedCuisines.length > 0
+                  ? "border-sky-300 bg-sky-50 text-sky-700"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+              } ${isCuisineFilterDisabled ? "cursor-not-allowed opacity-50 hover:bg-white" : ""}`}
+            >
+              {cuisineFilterLabel}
             </button>
-          ))}
+            {isCuisineMenuOpen ? (
+              <div className="absolute left-0 top-full z-10 mt-2 min-w-44 rounded-2xl border border-slate-200 bg-white p-3 shadow-lg" role="menu">
+                {availableCuisines.map((cuisine) => (
+                  <label key={cuisine} className="flex cursor-pointer items-center gap-2 py-1.5 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={selectedCuisines.includes(cuisine)}
+                      onChange={(event) => {
+                        setSelectedCuisines((current) => {
+                          if (event.target.checked) {
+                            return [...current, cuisine];
+                          }
+                          return current.filter((value) => value !== cuisine);
+                        });
+                      }}
+                      className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                    />
+                    <span>{cuisine}</span>
+                  </label>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <div ref={waitTimeFilterRef} className="relative">
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={isWaitTimeMenuOpen ? "true" : "false"}
+              onClick={() => setIsWaitTimeMenuOpen((current) => !current)}
+              className={`shrink-0 rounded-full border px-3 py-2 text-sm transition ${
+                isWaitTimeMenuOpen || selectedWaitLevels.length > 0
+                  ? "border-sky-300 bg-sky-50 text-sky-700"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              {waitTimeFilterLabel}
+            </button>
+            {isWaitTimeMenuOpen ? (
+              <div className="absolute left-0 top-full z-10 mt-2 min-w-44 rounded-2xl border border-slate-200 bg-white p-3 shadow-lg" role="menu">
+                {[
+                  { label: "Low", value: "low" as const },
+                  { label: "Medium", value: "medium" as const },
+                  { label: "High", value: "high" as const }
+                ].map((level) => (
+                  <label key={level.value} className="flex cursor-pointer items-center gap-2 py-1.5 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={selectedWaitLevels.includes(level.value)}
+                      onChange={(event) => {
+                        setSelectedWaitLevels((current) => {
+                          if (event.target.checked) {
+                            return [...current, level.value];
+                          }
+                          return current.filter((value) => value !== level.value);
+                        });
+                      }}
+                      className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                    />
+                    <span>{level.label}</span>
+                  </label>
+                ))}
+              </div>
+            ) : null}
+          </div>
         </div>
         <div className="min-h-0 flex-1">
           <RestaurantSheet
-            restaurants={restaurantsWithPrediction}
+            restaurants={filteredRestaurantsWithPrediction}
             selectedRestaurantId={selectedRestaurantId}
             onSelectRestaurant={setSelectedRestaurantId}
           />
@@ -514,7 +641,7 @@ export default function App() {
           </div>
           <div className="h-[calc(100%-10px)] rounded-t-3xl border border-white/70 bg-white/95 p-3 shadow-2xl backdrop-blur">
             <RestaurantSheet
-              restaurants={restaurantsWithPrediction}
+              restaurants={filteredRestaurantsWithPrediction}
               selectedRestaurantId={selectedRestaurantId}
               onSelectRestaurant={setSelectedRestaurantId}
             />
