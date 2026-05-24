@@ -20,11 +20,12 @@ Browser
 1. `src/main.tsx` mounts the React app.
 2. `src/App.tsx` initializes location state and tries browser geolocation.
 3. Restaurant, weather, and traffic effects run whenever the map center changes.
-4. `src/services/*` modules call same-origin API routes or build predictions.
-5. `src/App.tsx` combines restaurants with predictions.
-6. `src/components/MapView.tsx` renders the map, draggable center marker, restaurant markers, and 2D/3D controls.
-7. `src/components/RestaurantSheet.tsx` renders selectable restaurant cards.
-8. Weather and traffic context is displayed as supporting UI.
+4. Route effect runs whenever center or selected restaurant changes.
+5. `src/services/*` modules call same-origin API routes or build predictions.
+6. `src/App.tsx` combines restaurants with predictions and selected-route coordinates.
+7. `src/components/MapView.tsx` renders the map, draggable center marker, restaurant markers, route line, and 2D/3D controls.
+8. `src/components/RestaurantSheet.tsx` renders selectable restaurant cards.
+9. Weather and traffic context is displayed as supporting UI.
 
 ## Source Structure
 
@@ -42,6 +43,7 @@ Browser
 | `src/services/locationSearchService.ts` | TomTom location autocomplete client and normalization. |
 | `src/services/weatherService.ts` | Open-Meteo current weather client and weather-code mapping. |
 | `src/services/trafficService.ts` | TomTom traffic flow client and status mapping. |
+| `src/services/routingService.ts` | TomTom route client for start-to-destination path coordinates. |
 | `src/services/predictionService.ts` | Rule-based wait-time and queue prediction model. |
 | `api/` | Vercel-compatible API handlers for external providers. |
 | `server/apiProxy.js` | Shared helper functions for API handlers. |

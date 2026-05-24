@@ -84,6 +84,25 @@ Common query parameters sent by `src/services/locationSearchService.ts`:
 
 The handler maps `query` into TomTom path format and appends `key=<VITE_TOMTOM_API_KEY>`.
 
+### `GET /api/tomtom/routing/calculate-route`
+
+Proxies to TomTom Routing Calculate Route.
+
+Implementation: `api/tomtom/routing/calculate-route.js`
+
+Required environment variable: `VITE_TOMTOM_API_KEY`
+
+Common query parameters sent by `src/services/routingService.ts`:
+
+| Parameter | Example | Description |
+| --- | --- | --- |
+| `origin` | `37.7749,-122.4194` | Start latitude and longitude. |
+| `destination` | `37.7840,-122.4089` | Destination latitude and longitude. |
+| `routeType` | `fastest` | Routing strategy. |
+| `traffic` | `true` | Enables traffic-aware route calculation. |
+
+The handler maps `origin` + `destination` into TomTom path format and appends `key=<VITE_TOMTOM_API_KEY>`.
+
 ## Supported Methods
 
 All handlers support:

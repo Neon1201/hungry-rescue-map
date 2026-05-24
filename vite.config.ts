@@ -22,12 +22,14 @@ const FOURSQUARE_SEARCH_ROUTE = "/api/foursquare/places/search";
 const OPEN_METEO_FORECAST_ROUTE = "/api/open-meteo/forecast";
 const TOMTOM_FLOW_ROUTE = "/api/tomtom/traffic/flow-segment";
 const TOMTOM_FUZZY_SEARCH_ROUTE = "/api/tomtom/search/fuzzy";
+const TOMTOM_ROUTING_ROUTE = "/api/tomtom/routing/calculate-route";
 
 const LOCAL_API_HANDLERS: Record<string, string> = {
   [FOURSQUARE_SEARCH_ROUTE]: "api/foursquare/places/search.js",
   [OPEN_METEO_FORECAST_ROUTE]: "api/open-meteo/forecast.js",
   [TOMTOM_FLOW_ROUTE]: "api/tomtom/traffic/flow-segment.js",
-  [TOMTOM_FUZZY_SEARCH_ROUTE]: "api/tomtom/search/fuzzy.js"
+  [TOMTOM_FUZZY_SEARCH_ROUTE]: "api/tomtom/search/fuzzy.js",
+  [TOMTOM_ROUTING_ROUTE]: "api/tomtom/routing/calculate-route.js"
 };
 
 function createLocalApiResponse(response: {
