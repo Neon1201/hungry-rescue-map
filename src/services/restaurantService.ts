@@ -20,7 +20,6 @@ const FOURSQUARE_ENDPOINT = "/api/foursquare/places/search";
 const DEFAULT_RADIUS_METERS = 3_000;
 const MAX_RESULTS = 30;
 const SEARCH_FIELDS = "fsq_place_id,name,latitude,longitude,categories,distance";
-
 function toRadians(value: number): number {
   return (value * Math.PI) / 180;
 }

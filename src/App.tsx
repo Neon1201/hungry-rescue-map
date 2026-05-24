@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
 import { RestaurantSheet } from "./components/RestaurantSheet";
 import { WeatherOverlay } from "./components/WeatherOverlay";
 import { buildPrediction } from "./services/predictionService";
+import { searchLocationSuggestions, type LocationSuggestion } from "./services/locationSearchService";
 import { fetchNearbyRestaurants } from "./services/restaurantService";
 import { fetchTrafficSnapshot, type TrafficSnapshot } from "./services/trafficService";
 import { fetchCurrentWeather, type WeatherCondition, type WeatherSnapshot } from "./services/weatherService";
@@ -13,28 +14,6 @@ const DEFAULT_MAP_CENTER: Coordinates = {
   lat: 37.7749,
   lng: -122.4194
 };
-
-function withinSearch(restaurant: RestaurantWithPrediction, keyword: string): boolean {
-  if (!keyword) {
-    return true;
-  }
-
-  const normalizedKeyword = keyword.toLowerCase();
-  return (
-    restaurant.name.toLowerCase().includes(normalizedKeyword) ||
-    restaurant.category.toLowerCase().includes(normalizedKeyword)
-  );
-}
-
-function waitLabel(waitTimeMin: number): string {
-  if (waitTimeMin <= 15) {
-    return "Low";
-  }
-  if (waitTimeMin <= 30) {
-    return "Medium";
-  }
-  return "High";
-}
 
 function trafficLabel(status: "light" | "moderate" | "heavy" | "closed"): string {
   switch (status) {
@@ -123,13 +102,19 @@ export default function App() {
   const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
   const [traffic, setTraffic] = useState<TrafficSnapshot | null>(null);
   const [trafficSummary, setTrafficSummary] = useState("Moderate traffic");
-  const [searchKeyword, setSearchKeyword] = useState("");
+  const [locationQuery, setLocationQuery] = useState("");
+  const [locationSuggestions, setLocationSuggestions] = useState<LocationSuggestion[]>([]);
+  const [isSuggestionOpen, setIsSuggestionOpen] = useState(false);
+  const [isSearchingSuggestions, setIsSearchingSuggestions] = useState(false);
+  const [locationSearchError, setLocationSearchError] = useState<string | null>(null);
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<string | null>(null);
   const [sheetState, setSheetState] = useState<"peek" | "half" | "full">("peek");
   const [isDragging, setIsDragging] = useState(false);
   const dragStartY = useRef<number | null>(null);
   const dragStartOffset = useRef(0);
   const [dragOffset, setDragOffset] = useState(0);
+  const suggestionRequestId = useRef(0);
+  const suppressSuggestionFetchRef = useRef(false);
 
   const handleLocationChange = useCallback((nextCenter: Coordinates) => {
     setCenter((currentCenter) => (isSameCenter(currentCenter, nextCenter) ? currentCenter : nextCenter));
@@ -232,23 +217,79 @@ export default function App() {
     }));
   }, [restaurants, traffic, weather]);
 
-  const filteredRestaurants = useMemo(() => {
-    return restaurantsWithPrediction.filter((restaurant) => withinSearch(restaurant, searchKeyword));
-  }, [restaurantsWithPrediction, searchKeyword]);
-
   useEffect(() => {
-    if (filteredRestaurants.length === 0) {
+    if (restaurantsWithPrediction.length === 0) {
       setSelectedRestaurantId(null);
       return;
     }
 
-    const hasSelectedRestaurant = filteredRestaurants.some((restaurant) => restaurant.id === selectedRestaurantId);
+    const hasSelectedRestaurant = restaurantsWithPrediction.some((restaurant) => restaurant.id === selectedRestaurantId);
     if (!hasSelectedRestaurant) {
-      setSelectedRestaurantId(filteredRestaurants[0].id);
+      setSelectedRestaurantId(restaurantsWithPrediction[0].id);
     }
-  }, [filteredRestaurants, selectedRestaurantId]);
+  }, [restaurantsWithPrediction, selectedRestaurantId]);
 
-  const selected = filteredRestaurants.find((restaurant) => restaurant.id === selectedRestaurantId) ?? filteredRestaurants[0];
+  useEffect(() => {
+    if (suppressSuggestionFetchRef.current) {
+      setIsSuggestionOpen(false);
+      setIsSearchingSuggestions(false);
+      return;
+    }
+
+    const query = locationQuery.trim();
+    if (query.length < 2) {
+      setLocationSuggestions([]);
+      setIsSuggestionOpen(false);
+      setIsSearchingSuggestions(false);
+      return;
+    }
+
+    setIsSuggestionOpen(true);
+    const timer = window.setTimeout(async () => {
+      const requestId = suggestionRequestId.current + 1;
+      suggestionRequestId.current = requestId;
+      setIsSearchingSuggestions(true);
+      setLocationSearchError(null);
+
+      try {
+        const suggestions = await searchLocationSuggestions(query, center);
+        if (suggestionRequestId.current !== requestId) {
+          return;
+        }
+
+        setLocationSuggestions(suggestions);
+        setIsSuggestionOpen(true);
+        if (suggestions.length === 0) {
+          setLocationSearchError("Location not found");
+        }
+      } catch {
+        if (suggestionRequestId.current !== requestId) {
+          return;
+        }
+        setLocationSuggestions([]);
+        setIsSuggestionOpen(false);
+        setLocationSearchError("Search failed");
+      } finally {
+        if (suggestionRequestId.current === requestId) {
+          setIsSearchingSuggestions(false);
+        }
+      }
+    }, 120);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [center, locationQuery]);
+
+  const applyLocationSuggestion = (suggestion: LocationSuggestion) => {
+    suppressSuggestionFetchRef.current = true;
+    setLocationQuery(suggestion.address);
+    setLocationSuggestions([]);
+    setIsSuggestionOpen(false);
+    setLocationSearchError(null);
+    handleLocationChange(suggestion.position);
+  };
+
   const weatherLabel = weather ? `${weather.temperatureC}°C - ${weather.summary}` : "Weather unavailable";
 
   const baseOffset = sheetState === "peek" ? 78 : sheetState === "half" ? 380 : 740;
@@ -295,7 +336,7 @@ export default function App() {
         <Suspense fallback={<div className="h-full w-full bg-slate-100" />}>
           <MapView
             center={center}
-            restaurants={filteredRestaurants}
+            restaurants={restaurantsWithPrediction}
             selectedRestaurantId={selectedRestaurantId}
             onSelectRestaurant={setSelectedRestaurantId}
             onLocationChange={handleLocationChange}
@@ -317,7 +358,7 @@ export default function App() {
         </div>
         <div className="min-h-0 flex-1">
           <RestaurantSheet
-            restaurants={filteredRestaurants}
+            restaurants={restaurantsWithPrediction}
             selectedRestaurantId={selectedRestaurantId}
             onSelectRestaurant={setSelectedRestaurantId}
           />
@@ -325,45 +366,72 @@ export default function App() {
       </aside>
 
       <header className="absolute left-1/2 top-3 z-[1001] -translate-x-1/2">
-        <div className="flex max-w-[calc(100vw-1.5rem)] items-center gap-2 overflow-x-auto rounded-full border border-white/60 bg-white/90 p-2 shadow-lg backdrop-blur sm:max-w-[calc(100vw-2rem)]">
-          <label className="min-w-[170px]">
-            <span className="sr-only">Search restaurants</span>
+        <div className="relative max-w-[calc(100vw-1.5rem)] sm:max-w-[calc(100vw-2rem)]">
+          <div className="flex items-center gap-2 overflow-x-auto rounded-full border border-white/60 bg-white/90 p-2 shadow-lg backdrop-blur">
+            <label className="min-w-[170px]">
+            <span className="sr-only">Search location</span>
             <input
-              value={searchKeyword}
-              onChange={(event) => setSearchKeyword(event.target.value)}
-              placeholder="Search"
+              value={locationQuery}
+              onChange={(event) => {
+                suppressSuggestionFetchRef.current = false;
+                setLocationQuery(event.target.value);
+                if (locationSearchError) {
+                  setLocationSearchError(null);
+                }
+              }}
+              placeholder="Search location"
+              aria-invalid={locationSearchError ? "true" : "false"}
+              aria-expanded={isSuggestionOpen ? "true" : "false"}
+              aria-autocomplete="list"
+              onFocus={() => {
+                if (locationSuggestions.length > 0) {
+                  setIsSuggestionOpen(true);
+                }
+              }}
+              onBlur={() => {
+                window.setTimeout(() => setIsSuggestionOpen(false), 120);
+              }}
               className="w-full rounded-full border border-slate-200 bg-white px-3 py-2 text-sm outline-none ring-sky-200 transition focus:border-sky-300 focus:ring-4"
             />
-          </label>
-          {["All Cuisines", "Any Wait Time", "More Filters"].map((label) => (
-            <button key={label} type="button" className="shrink-0 rounded-full px-3 py-2 text-sm text-slate-700 hover:bg-slate-100">
-              {label}
+            </label>
+            <button
+              type="button"
+              disabled
+              className="shrink-0 rounded-full border border-slate-200 px-3 py-2 text-sm text-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isSearchingSuggestions ? "Searching..." : "Search"}
             </button>
-          ))}
+            {["All Cuisines", "Any Wait Time", "More Filters"].map((label) => (
+              <button key={label} type="button" className="shrink-0 rounded-full px-3 py-2 text-sm text-slate-700 hover:bg-slate-100">
+                {label}
+              </button>
+            ))}
+          </div>
+          {isSuggestionOpen && (isSearchingSuggestions || locationSuggestions.length > 0) ? (
+            <ul className="absolute left-0 right-0 mt-2 max-h-64 overflow-y-auto rounded-2xl border border-white/70 bg-white/95 p-1 shadow-xl backdrop-blur">
+              {isSearchingSuggestions ? (
+                <li className="px-3 py-2 text-sm text-slate-600">Searching...</li>
+              ) : null}
+              {locationSuggestions.map((suggestion) => (
+                <li key={suggestion.id}>
+                  <button
+                    type="button"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => applyLocationSuggestion(suggestion)}
+                    className="w-full rounded-xl px-3 py-2 text-left hover:bg-slate-100 focus:bg-slate-100 focus:outline-none"
+                  >
+                    <p className="text-sm font-semibold text-slate-900">{suggestion.name}</p>
+                    <p className="text-xs text-slate-600">{suggestion.address}</p>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
+        {locationSearchError ? (
+          <p className="mt-2 rounded-lg bg-white/90 px-3 py-1 text-xs text-rose-600 shadow-sm">{locationSearchError}</p>
+        ) : null}
       </header>
-
-      <section className="absolute right-4 top-24 z-[1001] hidden w-[280px] rounded-3xl border border-white/60 bg-white/90 p-5 shadow-xl backdrop-blur lg:block">
-        <h2 className="text-2xl font-bold text-slate-900">Predicted Wait Time</h2>
-        <div className="mt-4 space-y-3 text-sm">
-          <div className="flex items-center justify-between">
-            <span className="font-medium text-slate-600">Low</span>
-            <span className="font-semibold text-slate-900">0-15 min</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="font-medium text-slate-600">Medium</span>
-            <span className="font-semibold text-slate-900">15-30 min</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="font-medium text-slate-600">High</span>
-            <span className="font-semibold text-slate-900">30+ min</span>
-          </div>
-        </div>
-        <p className="mt-5 border-t border-slate-200 pt-3 text-xs text-slate-500">
-          Updated just now
-          {selected ? ` - ${waitLabel(selected.prediction.waitTimeRange[1])}` : ""}
-        </p>
-      </section>
 
       <section className="absolute bottom-4 left-1/2 z-[1001] hidden -translate-x-1/2 rounded-3xl border border-white/60 bg-white/90 px-6 py-4 shadow-xl backdrop-blur lg:flex lg:items-center lg:gap-8">
         <p className="flex items-center gap-2 text-sm text-slate-700">
@@ -389,7 +457,7 @@ export default function App() {
           </div>
           <div className="h-[calc(100%-10px)] rounded-t-3xl border border-white/70 bg-white/95 p-3 shadow-2xl backdrop-blur">
             <RestaurantSheet
-              restaurants={filteredRestaurants}
+              restaurants={restaurantsWithPrediction}
               selectedRestaurantId={selectedRestaurantId}
               onSelectRestaurant={setSelectedRestaurantId}
             />

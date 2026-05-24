@@ -17,7 +17,7 @@ Hungry Rescue Map helps hungry users avoid unexpectedly long restaurant waits. T
 5. The app loads nearby open restaurants.
 6. The app loads current weather and nearby traffic flow.
 7. Each restaurant receives a wait prediction.
-8. The user can search by restaurant name or category, select a restaurant, drag the location pin, and switch the map between 2D and 3D.
+8. The user can type a location keyword, pick an autocomplete suggestion to recenter the map, select a restaurant, drag the location pin, and switch the map between 2D and 3D.
 
 ## Core Outputs
 

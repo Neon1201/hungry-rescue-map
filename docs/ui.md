@@ -13,7 +13,6 @@ Desktop layout:
 - Full-screen map background.
 - Left restaurant sheet.
 - Top centered search and filter bar.
-- Right predicted wait-time legend.
 - Bottom weather, traffic, and peak-time context strip.
 
 Mobile layout:
@@ -65,7 +64,7 @@ Reusable card for prediction details. It is currently available but not mounted 
 Current accessibility support includes:
 
 - Semantic buttons for restaurant cards and map controls.
-- Screen-reader-only label for restaurant search.
+- Screen-reader-only label for location search.
 - `aria-label` values for map controls.
 - Decorative weather overlay hidden with `aria-hidden`.
 - Reduced-motion media query for weather animations.

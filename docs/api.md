@@ -64,6 +64,26 @@ Common query parameters sent by `src/services/trafficService.ts`:
 
 The handler adds `key=<VITE_TOMTOM_API_KEY>` to the upstream request.
 
+### `GET /api/tomtom/search/fuzzy`
+
+Proxies to TomTom Fuzzy Search.
+
+Implementation: `api/tomtom/search/fuzzy.js`
+
+Required environment variable: `VITE_TOMTOM_API_KEY`
+
+Common query parameters sent by `src/services/locationSearchService.ts`:
+
+| Parameter | Example | Description |
+| --- | --- | --- |
+| `query` | `Times Square` | Place or address keyword. |
+| `lat` | `37.7749` | Center latitude for nearby relevance. |
+| `lon` | `-122.4194` | Center longitude for nearby relevance. |
+| `limit` | `6` | Maximum autocomplete suggestions. |
+| `language` | `en-US` | Preferred localization for result text. |
+
+The handler maps `query` into TomTom path format and appends `key=<VITE_TOMTOM_API_KEY>`.
+
 ## Supported Methods
 
 All handlers support:

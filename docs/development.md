@@ -40,7 +40,7 @@ Required variables:
 | Name | Required | Used By | Description |
 | --- | --- | --- | --- |
 | `VITE_FOURSQUARE_API_KEY` | Yes | `api/foursquare/places/search.js` | Server-side Foursquare Places bearer token. |
-| `VITE_TOMTOM_API_KEY` | Yes | `api/tomtom/traffic/flow-segment.js` | Server-side TomTom Traffic API key. |
+| `VITE_TOMTOM_API_KEY` | Yes | `api/tomtom/traffic/flow-segment.js`, `api/tomtom/search/fuzzy.js` | Server-side TomTom API key for traffic and location search. |
 | `VITE_TOMTOM_STYLE_URL` | Yes | `src/components/MapView.tsx` | Client-visible TomTom Map Maker style URL for MapLibre. |
 
 Do not commit `.env` or real credentials. The repository intentionally tracks only `.env.example`.
@@ -80,6 +80,7 @@ During local Vite development, `vite.config.ts` installs middleware that routes 
 - `/api/foursquare/places/search`
 - `/api/open-meteo/forecast`
 - `/api/tomtom/traffic/flow-segment`
+- `/api/tomtom/search/fuzzy`
 
 This keeps API keys server-side while letting the frontend call same-origin paths.
 

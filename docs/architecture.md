@@ -2,7 +2,7 @@
 
 ## High-Level Shape
 
-Hungry Rescue Map is a client-first Vite application with small same-origin API proxy handlers. The browser owns UI state, geolocation, map interactions, search filtering, and prediction rendering. Serverless handlers keep third-party API credentials out of browser requests where possible.
+Hungry Rescue Map is a client-first Vite application with small same-origin API proxy handlers. The browser owns UI state, geolocation, map interactions, location search, and prediction rendering. Serverless handlers keep third-party API credentials out of browser requests where possible.
 
 The implemented frontend stack is Vite 8.0.10, React 19.2.5, TypeScript 5.9.3, Tailwind CSS 4.2.4, and MapLibre GL 5.24.0.
 
@@ -39,6 +39,7 @@ Browser
 | `src/components/PredictionSummary.tsx` | Reusable prediction summary component. Currently not mounted by `App.tsx`. |
 | `src/components/WeatherOverlay.tsx` | Visual weather effect overlay. |
 | `src/services/restaurantService.ts` | Foursquare restaurant search client and response normalization. |
+| `src/services/locationSearchService.ts` | TomTom location autocomplete client and normalization. |
 | `src/services/weatherService.ts` | Open-Meteo current weather client and weather-code mapping. |
 | `src/services/trafficService.ts` | TomTom traffic flow client and status mapping. |
 | `src/services/predictionService.ts` | Rule-based wait-time and queue prediction model. |
@@ -54,7 +55,7 @@ Browser
 - Raw restaurants.
 - Current weather snapshot.
 - Current traffic snapshot.
-- Search keyword.
+- Location search query.
 - Selected restaurant.
 - Mobile bottom-sheet position.
 
