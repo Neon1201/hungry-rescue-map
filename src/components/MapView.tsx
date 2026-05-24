@@ -451,6 +451,7 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
   const userMarkerRef = useRef<MapLibreMarker | null>(null);
   const markersRef = useRef<MapLibreMarker[]>([]);
   const [is3D, setIs3D] = useState(true);
+  const [isLocating, setIsLocating] = useState(false);
   const styleUrl = getTomTomStyleUrl();
   const controlButtonClass =
     "flex h-10 w-10 items-center justify-center text-sm font-medium text-[#3b3d45] transition hover:bg-[#f1f2f3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#2264d6]";
@@ -574,6 +575,42 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
     }
   }, [onSelectRestaurant, restaurants, selectedRestaurantId]);
 
+  const recenterToCurrentLocation = () => {
+    if (isLocating || !("geolocation" in navigator)) {
+      return;
+    }
+
+    setIsLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const gpsCenter = {
+          lat: position.coords.latitude,
+          lng: position.coords.longitude
+        };
+        const map = mapRef.current;
+        if (map) {
+          map.easeTo({ center: [gpsCenter.lng, gpsCenter.lat], duration: 400 });
+          userMarkerRef.current?.setLngLat([gpsCenter.lng, gpsCenter.lat]);
+          if (map.isStyleLoaded()) {
+            updateCenterCircle(map, gpsCenter);
+          } else {
+            map.once("load", () => updateCenterCircle(map, gpsCenter));
+          }
+        }
+
+        onLocationChange(gpsCenter);
+        setIsLocating(false);
+      },
+      () => {
+        setIsLocating(false);
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 5000
+      }
+    );
+  };
+
   if (!styleUrl) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-slate-100 text-sm text-slate-600">
@@ -589,6 +626,27 @@ export function MapView({ center, restaurants, selectedRestaurantId, onSelectRes
         className="h-full w-full [&_.maplibregl-ctrl-group]:hidden [&_.maplibregl-ctrl-top-right]:hidden [&_.maplibregl-ctrl-bottom-right]:hidden"
       />
       <div className="absolute right-3 bottom-24 lg:bottom-6 flex flex-col overflow-hidden rounded-[5px] border border-[rgba(178,182,189,0.4)] bg-white shadow-[0_1px_1px_rgba(97,104,117,0.05),0_2px_2px_rgba(97,104,117,0.05)]">
+        <button
+          type="button"
+          aria-label="Recenter to current location"
+          onClick={recenterToCurrentLocation}
+          disabled={isLocating}
+          className={`${controlButtonClass} border-b border-[rgba(178,182,189,0.4)] disabled:cursor-not-allowed disabled:opacity-60`}
+        >
+          {isLocating ? (
+            "..."
+          ) : (
+            <svg viewBox="0 0 24 24" className="h-7 w-7 rotate-45 transform" aria-hidden="true">
+              <path
+                d="M12 3.5 19 19l-7-3.2L5 19 12 3.5Z"
+                fill="#2F80FF"
+                stroke="#FFFFFF"
+                strokeLinejoin="round"
+                strokeWidth="1.6"
+              />
+            </svg>
+          )}
+        </button>
         <button
           type="button"
           aria-label="Zoom in"

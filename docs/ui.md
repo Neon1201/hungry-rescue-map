@@ -36,6 +36,7 @@ Responsible for:
 - Marker popups.
 - 2D/3D pitch toggle.
 - Zoom controls.
+- GPS recenter control.
 
 ### `RestaurantSheet`
 
