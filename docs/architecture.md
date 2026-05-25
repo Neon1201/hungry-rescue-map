@@ -40,6 +40,7 @@ Browser
 | `src/components/PredictionSummary.tsx` | Reusable prediction summary component. Currently not mounted by `App.tsx`. |
 | `src/components/WeatherOverlay.tsx` | Visual weather effect overlay. |
 | `src/services/restaurantService.ts` | Foursquare restaurant search client and response normalization. |
+| `src/services/categoryImagePool.ts` | Category-based placeholder restaurant image URL selection with low-repeat hashing. |
 | `src/services/locationSearchService.ts` | TomTom location autocomplete client and normalization. |
 | `src/services/weatherService.ts` | Open-Meteo current weather client and weather-code mapping. |
 | `src/services/trafficService.ts` | TomTom traffic flow client and status mapping. |
@@ -71,6 +72,8 @@ Browser
 ## Provider Boundary
 
 The frontend does not call Foursquare or TomTom Traffic directly. It calls local `/api/...` endpoints so credentials can be injected server-side. The TomTom map style URL is intentionally client-visible because MapLibre needs it to load style and tile resources.
+
+Restaurant card images are intentionally placeholder data. The app does not request paid/real venue photos. `restaurantService.ts` assigns `imageUrl` from `categoryImagePool.ts`, which builds a category-keyword URL and a deterministic `lock` from restaurant id to reduce visible repetition.
 
 ## Error Handling Strategy
 

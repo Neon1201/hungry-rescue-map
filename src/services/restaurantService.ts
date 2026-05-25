@@ -1,4 +1,5 @@
 import type { Coordinates, Restaurant } from "../types";
+import { pickCategoryImageUrl } from "./categoryImagePool";
 
 type FoursquareVenue = {
   fsq_place_id: string;
@@ -53,12 +54,15 @@ function toRestaurant(center: Coordinates, venue: FoursquareVenue, nowIso: strin
   }
 
   const position = { lat, lng };
+  const category = toCategory(venue.categories);
+  const id = `fsq-${venue.fsq_place_id}`;
   return {
-    id: `fsq-${venue.fsq_place_id}`,
+    id,
     name,
-    category: toCategory(venue.categories),
+    category,
     position,
     distanceMeters: venue.distance ?? distanceMeters(center, position),
+    imageUrl: pickCategoryImageUrl(category, id),
     lastUpdatedAt: nowIso
   };
 }

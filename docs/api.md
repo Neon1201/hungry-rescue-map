@@ -31,6 +31,12 @@ The handler adds:
 - `Authorization: Bearer <VITE_FOURSQUARE_API_KEY>`
 - `X-Places-Api-Version: 2025-06-17`
 
+Image note:
+
+- Restaurant card images are not fetched from Foursquare.
+- The frontend uses category-based placeholder image URLs from `src/services/categoryImagePool.ts`.
+- URL selection is deterministic per restaurant id (hash -> `lock`) to reduce duplicate images in the same list.
+
 ### `GET /api/open-meteo/forecast`
 
 Proxies to Open-Meteo Forecast.
