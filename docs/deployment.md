@@ -28,7 +28,9 @@ Configure these in the deployment environment:
 | --- | --- | --- |
 | `VITE_FOURSQUARE_API_KEY` | Yes | Used by the Foursquare serverless handler. |
 | `VITE_TOMTOM_API_KEY` | Yes | Used by the TomTom Traffic serverless handler. |
-| `VITE_TOMTOM_STYLE_URL` | Yes | Used by the browser to load the map style. |
+| `VITE_TOMTOM_STYLE_URL` | No | Optional browser map style. If omitted, the app uses a public light fallback style. |
+| `VITE_GOOGLE_MAPS_API_KEY` | Yes | Required for live Google Places restaurant data, photos, and traffic-aware Routes. |
+| `VITE_ENABLE_DEMO_RESTAURANTS` | No | Development-only fallback; leave unset or `false` in production. |
 
 ## Deployment Checklist
 
@@ -48,7 +50,7 @@ Configure these in the deployment environment:
 
 ### Foursquare
 
-Used for nearby restaurant search. The API key is passed as a bearer token by `api/foursquare/places/search.js`.
+Legacy nearby restaurant proxy. Normal restaurant results now require Google Places.
 
 ### Open-Meteo
 
@@ -57,6 +59,10 @@ Used for current weather. It does not require an API key in the current implemen
 ### TomTom
 
 Used for traffic flow and map style. Traffic uses a server-side key. The map style URL is consumed by MapLibre in the browser.
+
+### Google Maps Platform
+
+Required for real restaurant results, ratings, rating counts, place photos, and traffic-aware driving routes. Google does not provide live restaurant order queues, so orders ahead and wait time remain prediction-model outputs.
 
 ## Rollback
 

@@ -23,14 +23,38 @@ const OPEN_METEO_FORECAST_ROUTE = "/api/open-meteo/forecast";
 const TOMTOM_FLOW_ROUTE = "/api/tomtom/traffic/flow-segment";
 const TOMTOM_FUZZY_SEARCH_ROUTE = "/api/tomtom/search/fuzzy";
 const TOMTOM_ROUTING_ROUTE = "/api/tomtom/routing/calculate-route";
+const GOOGLE_PLACES_SEARCH_ROUTE = "/api/google/places/search";
+const GOOGLE_PHOTOS_MEDIA_ROUTE = "/api/google/photos/media";
+const GOOGLE_ROUTES_ROUTE = "/api/google/routes/compute-route";
 
 const LOCAL_API_HANDLERS: Record<string, string> = {
   [FOURSQUARE_SEARCH_ROUTE]: "api/foursquare/places/search.js",
   [OPEN_METEO_FORECAST_ROUTE]: "api/open-meteo/forecast.js",
   [TOMTOM_FLOW_ROUTE]: "api/tomtom/traffic/flow-segment.js",
   [TOMTOM_FUZZY_SEARCH_ROUTE]: "api/tomtom/search/fuzzy.js",
-  [TOMTOM_ROUTING_ROUTE]: "api/tomtom/routing/calculate-route.js"
+  [TOMTOM_ROUTING_ROUTE]: "api/tomtom/routing/calculate-route.js",
+  [GOOGLE_PLACES_SEARCH_ROUTE]: "api/google/places/search.js",
+  [GOOGLE_PHOTOS_MEDIA_ROUTE]: "api/google/photos/media.js",
+  [GOOGLE_ROUTES_ROUTE]: "api/google/routes/compute-route.js"
 };
+
+function pickEnvValue(env: Record<string, string | undefined>, names: string[]): string | undefined {
+  for (const name of names) {
+    const value = env[name]?.trim();
+    if (value) {
+      return value;
+    }
+  }
+
+  for (const name of names) {
+    const value = process.env[name]?.trim();
+    if (value) {
+      return value;
+    }
+  }
+
+  return undefined;
+}
 
 function createLocalApiResponse(response: {
   statusCode: number;
@@ -66,8 +90,10 @@ function createLocalApiResponse(response: {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "");
-  process.env.VITE_FOURSQUARE_API_KEY ??= env.VITE_FOURSQUARE_API_KEY;
-  process.env.VITE_TOMTOM_API_KEY ??= env.VITE_TOMTOM_API_KEY;
+  process.env.VITE_FOURSQUARE_API_KEY = pickEnvValue(env, ["VITE_FOURSQUARE_API_KEY"]) ?? "";
+  process.env.VITE_TOMTOM_API_KEY = pickEnvValue(env, ["VITE_TOMTOM_API_KEY", "TOMTOM_API_KEY"]) ?? "";
+  process.env.VITE_GOOGLE_MAPS_API_KEY =
+    pickEnvValue(env, ["VITE_GOOGLE_MAPS_API_KEY", "GOOGLE_MAPS_API_KEY", "GOOGLE_API_KEY"]) ?? "";
 
   return {
     plugins: [
