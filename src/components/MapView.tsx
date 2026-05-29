@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import maplibregl, { type Map as MapLibreMap, type Marker as MapLibreMarker } from "maplibre-gl";
-import type { BusynessLevel, Coordinates, RestaurantWithPrediction } from "../types";
+import type { Coordinates, Daypart, RestaurantWithPrediction, RouteSummary } from "../types";
 
 type MapViewProps = {
   center: Coordinates;
   restaurants: RestaurantWithPrediction[];
   selectedRestaurantId: string | null;
-  routeCoordinates: Coordinates[];
+  routeSummary: RouteSummary | null;
+  daypart: Daypart;
+  showLabels: boolean;
   onSelectRestaurant: (restaurantId: string | null) => void;
   onLocationChange: (center: Coordinates) => void;
+  onSelectedMarkerAnchorChange: (anchor: { x: number; y: number } | null) => void;
 };
 
 const CENTER_SOURCE_ID = "center-source";
@@ -17,12 +20,31 @@ const CENTER_OUTLINE_LAYER_ID = "center-outline-layer";
 const CENTER_RADIUS_METERS = 120;
 const ROUTE_SOURCE_ID = "route-source";
 const ROUTE_LAYER_ID = "route-layer";
+const ROUTE_CONNECTOR_SOURCE_ID = "route-connector-source";
+const ROUTE_CONNECTOR_LAYER_ID = "route-connector-layer";
+const ROUTE_CONNECTOR_COLOR = "#94A3B8";
+const RESTAURANT_TOWER_SOURCE_ID = "restaurant-tower-source";
+const RESTAURANT_SELECTED_TOWER_STROKE_SOURCE_ID = "restaurant-selected-tower-stroke-source";
+const RESTAURANT_SELECTED_TOWER_STROKE_LAYER_ID = "restaurant-selected-tower-stroke-layer";
+const RESTAURANT_TOWER_LAYER_ID = "restaurant-tower-layer";
+const RESTAURANT_SELECTED_TOWER_LAYER_ID = "restaurant-selected-tower-layer";
+const RESTAURANT_TOWER_SHINE_LAYER_ID = "restaurant-tower-shine-layer";
+const RESTAURANT_SELECTED_TOWER_SHINE_LAYER_ID = "restaurant-selected-tower-shine-layer";
+const RESTAURANT_HALO_SOURCE_ID = "restaurant-halo-source";
+const RESTAURANT_HALO_LAYER_ID = "restaurant-halo-layer";
+const RESTAURANT_SELECTED_DOT_SHADOW_LAYER_ID = "restaurant-selected-dot-shadow-layer";
+const RESTAURANT_DOT_LAYER_ID = "restaurant-dot-layer";
 const BUILDING_EXTRUSION_LAYER_ID = "building-3d-layer";
 const TOMTOM_3D_BUILDING_LAYER_ID = "3D - Building";
-const SELECTED_MARKER_BORDER_COLOR = "#2563EB";
+const FALLBACK_MAP_STYLE_URL = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 const SELECTED_CARD_LEFT_OVERHANG_PX = 114;
 const SELECTED_CARD_TOP_OVERHANG_PX = 136;
 const COMPARISON_FILTER_OPERATORS = new Set(["<", "<=", ">", ">="]);
+const RESTAURANT_TOWER_RADIUS_METERS = 7;
+const SELECTED_RESTAURANT_TOWER_RADIUS_METERS = RESTAURANT_TOWER_RADIUS_METERS * 1.15;
+const SELECTED_RESTAURANT_TOWER_STROKE_RADIUS_METERS = SELECTED_RESTAURANT_TOWER_RADIUS_METERS + 2;
+const SELECTED_TOWER_GREEN = "#22C55E";
+const SELECTED_TOWER_GREEN_DARK = "#16A34A";
 
 type BuildingLayerCandidate = {
   source: string;
@@ -32,18 +54,31 @@ type BuildingLayerCandidate = {
 
 type StyleExpression = [string, ...unknown[]];
 
-function busynessTone(level: BusynessLevel): string {
-  if (level === "high") {
-    return "#731e25";
+function routeTone(status?: RouteSummary["trafficStatus"]): string {
+  switch (status) {
+    case "closed":
+      return "#991B1B";
+    case "heavy":
+      return "#DC2626";
+    case "moderate":
+      return "#F59E0B";
+    case "light":
+      return "#22C55E";
+    default:
+      return "#2563EB";
   }
-  if (level === "medium") {
-    return "#bb5a00";
-  }
-  return "#1f8f4d";
 }
 
-function formatBusynessLevel(level: BusynessLevel): string {
-  return level.toUpperCase();
+function restaurantTone(restaurant: RestaurantWithPrediction): string {
+  switch (restaurant.prediction.busynessLevel) {
+    case "high":
+      return "#F54800";
+    case "medium":
+      return "#FFD436";
+    case "low":
+    default:
+      return "#1F6EF2";
+  }
 }
 
 function ordersAheadValue(restaurant: RestaurantWithPrediction): number {
@@ -51,26 +86,15 @@ function ordersAheadValue(restaurant: RestaurantWithPrediction): number {
   return Math.round((minOrders + maxOrders) / 2);
 }
 
-function formatOrdersAheadRange(restaurant: RestaurantWithPrediction): string {
-  const [minOrders, maxOrders] = restaurant.prediction.ordersAheadRange;
-  return `${minOrders}-${maxOrders} orders ahead`;
-}
-
-function ordersBarHeight(ordersAhead: number): number {
-  const minHeight = 18;
-  const maxHeight = 58;
-  const cappedOrders = Math.min(Math.max(ordersAhead, 0), 20);
-  return minHeight + Math.round((cappedOrders / 20) * (maxHeight - minHeight));
-}
-
-function divWithStyles(styles: Partial<CSSStyleDeclaration>): HTMLDivElement {
-  const node = document.createElement("div");
-  Object.assign(node.style, styles);
-  return node;
+function towerHeightMeters(ordersAhead: number): number {
+  const minHeight = 70;
+  const maxHeight = 560;
+  const cappedOrders = Math.min(Math.max(ordersAhead, 0), 32);
+  return minHeight + Math.round((cappedOrders / 32) * (maxHeight - minHeight));
 }
 
 function getTomTomStyleUrl(): string {
-  return import.meta.env.VITE_TOMTOM_STYLE_URL?.trim() ?? "";
+  return import.meta.env.VITE_TOMTOM_STYLE_URL?.trim() || FALLBACK_MAP_STYLE_URL;
 }
 
 function isExpression(value: unknown): value is StyleExpression {
@@ -127,6 +151,18 @@ function sanitizeTomTomStyle(style: maplibregl.StyleSpecification): maplibregl.S
   return {
     ...style,
     layers: style.layers.map((layer) => {
+      const sourceLayer =
+        "source-layer" in layer && typeof layer["source-layer"] === "string" ? layer["source-layer"] : "";
+      if (isGlobalTrafficLayer(layer.id, sourceLayer)) {
+        return {
+          ...layer,
+          layout: {
+            ...("layout" in layer && layer.layout ? layer.layout : {}),
+            visibility: "none"
+          }
+        } as maplibregl.LayerSpecification;
+      }
+
       const currentFilter = "filter" in layer ? normalizeTomTom3DFilter(layer.filter) : undefined;
       if (layer.id !== TOMTOM_3D_BUILDING_LAYER_ID) {
         return currentFilter ? ({ ...layer, filter: currentFilter } as maplibregl.LayerSpecification) : layer;
@@ -146,6 +182,17 @@ function sanitizeTomTomStyle(style: maplibregl.StyleSpecification): maplibregl.S
       } as maplibregl.LayerSpecification;
     })
   };
+}
+
+function isGlobalTrafficLayer(layerId: string, sourceLayer: string): boolean {
+  const name = `${layerId} ${sourceLayer}`.toLowerCase();
+  return (
+    name.includes("traffic") ||
+    name.includes("flow") ||
+    name.includes("incident") ||
+    name.includes("congestion") ||
+    name.includes("roadshield-traffic")
+  );
 }
 
 function circlePolygon(center: Coordinates, radiusMeters: number, points = 64): GeoJSON.Feature<GeoJSON.Polygon> {
@@ -178,6 +225,284 @@ function circlePolygon(center: Coordinates, radiusMeters: number, points = 64): 
     },
     properties: {}
   };
+}
+
+function offsetCoordinate(center: Coordinates, eastMeters: number, northMeters: number): Coordinates {
+  return {
+    lat: center.lat + northMeters / 111_320,
+    lng: center.lng + eastMeters / (111_320 * Math.cos((center.lat * Math.PI) / 180))
+  };
+}
+
+function cylinderFootprintPolygon(center: Coordinates, radiusMeters: number, points = 28): Array<[number, number]> {
+  const coords: Array<[number, number]> = [];
+  for (let index = 0; index <= points; index += 1) {
+    const angle = (2 * Math.PI * index) / points;
+    const coordinate = offsetCoordinate(center, Math.cos(angle) * radiusMeters, Math.sin(angle) * radiusMeters);
+    coords.push([coordinate.lng, coordinate.lat]);
+  }
+  return coords;
+}
+
+function towerFeatureCollection(restaurants: RestaurantWithPrediction[], selectedRestaurantId: string | null): GeoJSON.FeatureCollection<GeoJSON.Polygon> {
+  return {
+    type: "FeatureCollection",
+    features: restaurants.map((restaurant) => {
+      const orders = ordersAheadValue(restaurant);
+      const isSelected = restaurant.id === selectedRestaurantId;
+      const hasSelection = selectedRestaurantId !== null;
+      const tone = restaurantTone(restaurant);
+      return {
+        type: "Feature",
+        geometry: {
+          type: "Polygon",
+          coordinates: [
+            cylinderFootprintPolygon(
+              restaurant.position,
+              isSelected ? SELECTED_RESTAURANT_TOWER_RADIUS_METERS : RESTAURANT_TOWER_RADIUS_METERS,
+              32
+            )
+          ]
+        },
+        properties: {
+          restaurantId: restaurant.id,
+          category: restaurant.category,
+          categoryColor: tone,
+          ordersMidpoint: orders,
+          heightMeters: towerHeightMeters(orders),
+          strokeHeightMeters: towerHeightMeters(orders) + 2,
+          isSelected,
+          isDimmed: hasSelection && !isSelected,
+          towerColor: tone
+        }
+      };
+    })
+  };
+}
+
+function selectedTowerStrokeFeatureCollection(restaurants: RestaurantWithPrediction[], selectedRestaurantId: string | null): GeoJSON.FeatureCollection<GeoJSON.Polygon> {
+  const selectedRestaurant = selectedRestaurantId
+    ? restaurants.find((restaurant) => restaurant.id === selectedRestaurantId)
+    : undefined;
+
+  if (!selectedRestaurant) {
+    return {
+      type: "FeatureCollection",
+      features: []
+    };
+  }
+
+  const orders = ordersAheadValue(selectedRestaurant);
+  return {
+    type: "FeatureCollection",
+    features: [
+      {
+        type: "Feature",
+        geometry: {
+          type: "Polygon",
+          coordinates: [
+            cylinderFootprintPolygon(selectedRestaurant.position, SELECTED_RESTAURANT_TOWER_STROKE_RADIUS_METERS, 32)
+          ]
+        },
+        properties: {
+          restaurantId: selectedRestaurant.id,
+          heightMeters: towerHeightMeters(orders) + 2
+        }
+      }
+    ]
+  };
+}
+
+function pointFeatureCollection(restaurants: RestaurantWithPrediction[], selectedRestaurantId: string | null): GeoJSON.FeatureCollection<GeoJSON.Point> {
+  return {
+    type: "FeatureCollection",
+    features: restaurants.map((restaurant) => {
+      const isSelected = restaurant.id === selectedRestaurantId;
+      const hasSelection = selectedRestaurantId !== null;
+      return {
+        type: "Feature",
+        geometry: {
+          type: "Point",
+          coordinates: [restaurant.position.lng, restaurant.position.lat]
+        },
+        properties: {
+          restaurantId: restaurant.id,
+          categoryColor: restaurantTone(restaurant),
+          isSelected,
+          opacity: isSelected ? 0.95 : hasSelection ? 0.35 : 0.78
+        }
+      };
+    })
+  };
+}
+
+function updateRestaurantLayers(map: MapLibreMap, restaurants: RestaurantWithPrediction[], selectedRestaurantId: string | null, is3D: boolean): void {
+  const towerData = towerFeatureCollection(restaurants, selectedRestaurantId);
+  const selectedTowerStrokeData = selectedTowerStrokeFeatureCollection(restaurants, selectedRestaurantId);
+  const pointData = pointFeatureCollection(restaurants, selectedRestaurantId);
+  const towerSource = map.getSource(RESTAURANT_TOWER_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
+  const selectedTowerStrokeSource = map.getSource(RESTAURANT_SELECTED_TOWER_STROKE_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
+  const haloSource = map.getSource(RESTAURANT_HALO_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
+
+  if (towerSource) {
+    towerSource.setData(towerData);
+  } else {
+    map.addSource(RESTAURANT_TOWER_SOURCE_ID, { type: "geojson", data: towerData });
+  }
+
+  if (selectedTowerStrokeSource) {
+    selectedTowerStrokeSource.setData(selectedTowerStrokeData);
+  } else {
+    map.addSource(RESTAURANT_SELECTED_TOWER_STROKE_SOURCE_ID, { type: "geojson", data: selectedTowerStrokeData });
+  }
+
+  if (haloSource) {
+    haloSource.setData(pointData);
+  } else {
+    map.addSource(RESTAURANT_HALO_SOURCE_ID, { type: "geojson", data: pointData });
+  }
+
+  if (!map.getLayer(RESTAURANT_HALO_LAYER_ID)) {
+    map.addLayer({
+      id: RESTAURANT_HALO_LAYER_ID,
+      type: "circle",
+      source: RESTAURANT_HALO_SOURCE_ID,
+      filter: ["==", ["get", "isSelected"], true],
+      paint: {
+        "circle-color": ["get", "categoryColor"],
+        "circle-radius": 28,
+        "circle-opacity": 0.24,
+        "circle-blur": 0.55,
+        "circle-stroke-color": ["get", "categoryColor"],
+        "circle-stroke-width": 2,
+        "circle-stroke-opacity": 0.7
+      }
+    });
+  }
+
+  if (!map.getLayer(RESTAURANT_SELECTED_TOWER_STROKE_LAYER_ID)) {
+    map.addLayer({
+      id: RESTAURANT_SELECTED_TOWER_STROKE_LAYER_ID,
+      type: "fill-extrusion",
+      source: RESTAURANT_SELECTED_TOWER_STROKE_SOURCE_ID,
+      paint: {
+        "fill-extrusion-color": SELECTED_TOWER_GREEN_DARK,
+        "fill-extrusion-height": ["get", "heightMeters"],
+        "fill-extrusion-base": 0,
+        "fill-extrusion-opacity": 0.9,
+        "fill-extrusion-vertical-gradient": true
+      }
+    });
+  }
+
+  if (!map.getLayer(RESTAURANT_TOWER_LAYER_ID)) {
+    map.addLayer({
+      id: RESTAURANT_TOWER_LAYER_ID,
+      type: "fill-extrusion",
+      source: RESTAURANT_TOWER_SOURCE_ID,
+      paint: {
+        "fill-extrusion-color": ["get", "categoryColor"],
+        "fill-extrusion-height": ["get", "heightMeters"],
+        "fill-extrusion-base": 0,
+        "fill-extrusion-opacity": selectedRestaurantId ? 0.48 : 0.95,
+        "fill-extrusion-vertical-gradient": true
+      }
+    });
+  }
+
+  if (!map.getLayer(RESTAURANT_SELECTED_TOWER_LAYER_ID)) {
+    map.addLayer({
+      id: RESTAURANT_SELECTED_TOWER_LAYER_ID,
+      type: "fill-extrusion",
+      source: RESTAURANT_TOWER_SOURCE_ID,
+      filter: ["==", ["get", "restaurantId"], selectedRestaurantId ?? "__none__"],
+      paint: {
+        "fill-extrusion-color": SELECTED_TOWER_GREEN,
+        "fill-extrusion-height": ["get", "heightMeters"],
+        "fill-extrusion-base": 0,
+        "fill-extrusion-opacity": 1,
+        "fill-extrusion-vertical-gradient": true
+      }
+    });
+  }
+
+  if (!map.getLayer(RESTAURANT_TOWER_SHINE_LAYER_ID)) {
+    map.addLayer({
+      id: RESTAURANT_TOWER_SHINE_LAYER_ID,
+      type: "fill-extrusion",
+      source: RESTAURANT_TOWER_SOURCE_ID,
+      paint: {
+        "fill-extrusion-color": "#FFFFFF",
+        "fill-extrusion-height": ["get", "heightMeters"],
+        "fill-extrusion-base": ["*", ["get", "heightMeters"], 0.08],
+        "fill-extrusion-opacity": selectedRestaurantId ? 0.12 : 0.18,
+        "fill-extrusion-vertical-gradient": true
+      }
+    });
+  }
+
+  if (!map.getLayer(RESTAURANT_SELECTED_TOWER_SHINE_LAYER_ID)) {
+    map.addLayer({
+      id: RESTAURANT_SELECTED_TOWER_SHINE_LAYER_ID,
+      type: "fill-extrusion",
+      source: RESTAURANT_TOWER_SOURCE_ID,
+      filter: ["==", ["get", "restaurantId"], selectedRestaurantId ?? "__none__"],
+      paint: {
+        "fill-extrusion-color": "#FFFFFF",
+        "fill-extrusion-height": ["get", "heightMeters"],
+        "fill-extrusion-base": ["*", ["get", "heightMeters"], 0.06],
+        "fill-extrusion-opacity": 0.22,
+        "fill-extrusion-vertical-gradient": true
+      }
+    });
+  }
+
+  if (!map.getLayer(RESTAURANT_SELECTED_DOT_SHADOW_LAYER_ID)) {
+    map.addLayer({
+      id: RESTAURANT_SELECTED_DOT_SHADOW_LAYER_ID,
+      type: "circle",
+      source: RESTAURANT_HALO_SOURCE_ID,
+      filter: ["==", ["get", "isSelected"], true],
+      paint: {
+        "circle-color": "#0F172A",
+        "circle-radius": 14,
+        "circle-opacity": 0.26,
+        "circle-blur": 0.55
+      }
+    });
+  }
+
+  if (!map.getLayer(RESTAURANT_DOT_LAYER_ID)) {
+    map.addLayer({
+      id: RESTAURANT_DOT_LAYER_ID,
+      type: "circle",
+      source: RESTAURANT_HALO_SOURCE_ID,
+      paint: {
+        "circle-color": ["get", "categoryColor"],
+        "circle-radius": ["case", ["get", "isSelected"], 8, 6],
+        "circle-opacity": ["get", "opacity"],
+        "circle-stroke-color": "#FFFFFF",
+        "circle-stroke-width": ["case", ["get", "isSelected"], 3, 0],
+        "circle-stroke-opacity": ["case", ["get", "isSelected"], 1, 0]
+      }
+    });
+  }
+
+  map.setFilter(RESTAURANT_TOWER_LAYER_ID, selectedRestaurantId ? ["!=", ["get", "restaurantId"], selectedRestaurantId] : undefined);
+  map.setFilter(RESTAURANT_SELECTED_TOWER_LAYER_ID, ["==", ["get", "restaurantId"], selectedRestaurantId ?? "__none__"]);
+  map.setFilter(RESTAURANT_TOWER_SHINE_LAYER_ID, selectedRestaurantId ? ["!=", ["get", "restaurantId"], selectedRestaurantId] : undefined);
+  map.setFilter(RESTAURANT_SELECTED_TOWER_SHINE_LAYER_ID, ["==", ["get", "restaurantId"], selectedRestaurantId ?? "__none__"]);
+  map.setFilter(RESTAURANT_SELECTED_DOT_SHADOW_LAYER_ID, ["==", ["get", "restaurantId"], selectedRestaurantId ?? "__none__"]);
+  map.setPaintProperty(RESTAURANT_TOWER_LAYER_ID, "fill-extrusion-opacity", selectedRestaurantId ? 0.48 : 0.95);
+  map.setPaintProperty(RESTAURANT_TOWER_SHINE_LAYER_ID, "fill-extrusion-opacity", selectedRestaurantId ? 0.12 : 0.18);
+  map.setLayoutProperty(RESTAURANT_SELECTED_TOWER_STROKE_LAYER_ID, "visibility", is3D ? "visible" : "none");
+  map.setLayoutProperty(RESTAURANT_TOWER_LAYER_ID, "visibility", is3D ? "visible" : "none");
+  map.setLayoutProperty(RESTAURANT_SELECTED_TOWER_LAYER_ID, "visibility", is3D ? "visible" : "none");
+  map.setLayoutProperty(RESTAURANT_TOWER_SHINE_LAYER_ID, "visibility", is3D ? "visible" : "none");
+  map.setLayoutProperty(RESTAURANT_SELECTED_TOWER_SHINE_LAYER_ID, "visibility", is3D ? "visible" : "none");
+  map.setLayoutProperty(RESTAURANT_HALO_LAYER_ID, "visibility", "none");
+  map.setLayoutProperty(RESTAURANT_SELECTED_DOT_SHADOW_LAYER_ID, "visibility", is3D ? "none" : "visible");
+  map.setLayoutProperty(RESTAURANT_DOT_LAYER_ID, "visibility", is3D ? "none" : "visible");
 }
 
 function updateCenterCircle(map: MapLibreMap, center: Coordinates): void {
@@ -214,19 +539,77 @@ function updateCenterCircle(map: MapLibreMap, center: Coordinates): void {
   });
 }
 
-function updateRouteLine(map: MapLibreMap, coordinates: Coordinates[]): void {
+function routeConnectorFeatureCollection(
+  origin: Coordinates,
+  destination: Coordinates,
+  routeCoordinates: Coordinates[]
+): GeoJSON.FeatureCollection<GeoJSON.LineString> {
+  const firstRoutePoint = routeCoordinates[0];
+  const lastRoutePoint = routeCoordinates[routeCoordinates.length - 1];
+  const features: Array<GeoJSON.Feature<GeoJSON.LineString>> = [];
+
+  if (firstRoutePoint) {
+    features.push({
+      type: "Feature",
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [origin.lng, origin.lat],
+          [firstRoutePoint.lng, firstRoutePoint.lat]
+        ]
+      },
+      properties: { connector: "origin" }
+    });
+  }
+
+  if (lastRoutePoint) {
+    features.push({
+      type: "Feature",
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [lastRoutePoint.lng, lastRoutePoint.lat],
+          [destination.lng, destination.lat]
+        ]
+      },
+      properties: { connector: "destination" }
+    });
+  }
+
+  return {
+    type: "FeatureCollection",
+    features
+  };
+}
+
+function updateRouteLine(map: MapLibreMap, routeSummary: RouteSummary, origin: Coordinates, destination: Coordinates): void {
   const routeData: GeoJSON.Feature<GeoJSON.LineString> = {
     type: "Feature",
     geometry: {
       type: "LineString",
-      coordinates: coordinates.map((point) => [point.lng, point.lat])
+      coordinates: routeSummary.coordinates.map((point) => [point.lng, point.lat])
     },
     properties: {}
   };
+  const connectorData = routeConnectorFeatureCollection(origin, destination, routeSummary.coordinates);
 
   const source = map.getSource(ROUTE_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
+  const connectorSource = map.getSource(ROUTE_CONNECTOR_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
   if (source) {
     source.setData(routeData);
+    if (connectorSource) {
+      connectorSource.setData(connectorData);
+    }
+    if (map.getLayer(ROUTE_LAYER_ID)) {
+      map.setPaintProperty(ROUTE_LAYER_ID, "line-color", routeTone(routeSummary.trafficStatus));
+      if (map.getLayer(ROUTE_CONNECTOR_LAYER_ID)) {
+        map.setPaintProperty(ROUTE_CONNECTOR_LAYER_ID, "line-color", ROUTE_CONNECTOR_COLOR);
+        map.moveLayer(ROUTE_CONNECTOR_LAYER_ID, ROUTE_LAYER_ID);
+      }
+      if (map.getLayer(RESTAURANT_TOWER_LAYER_ID)) {
+        map.moveLayer(ROUTE_LAYER_ID, RESTAURANT_TOWER_LAYER_ID);
+      }
+    }
     return;
   }
 
@@ -234,26 +617,58 @@ function updateRouteLine(map: MapLibreMap, coordinates: Coordinates[]): void {
     type: "geojson",
     data: routeData
   });
-
-  map.addLayer({
-    id: ROUTE_LAYER_ID,
-    type: "line",
-    source: ROUTE_SOURCE_ID,
-    paint: {
-      "line-color": "#2563EB",
-      "line-width": 5,
-      "line-opacity": 0.9
-    },
-    layout: {
-      "line-cap": "round",
-      "line-join": "round"
-    }
+  map.addSource(ROUTE_CONNECTOR_SOURCE_ID, {
+    type: "geojson",
+    data: connectorData
   });
+
+  map.addLayer(
+    {
+      id: ROUTE_CONNECTOR_LAYER_ID,
+      type: "line",
+      source: ROUTE_CONNECTOR_SOURCE_ID,
+      paint: {
+        "line-color": ROUTE_CONNECTOR_COLOR,
+        "line-width": 3,
+        "line-opacity": 0.78,
+        "line-dasharray": [1.2, 1.2]
+      },
+      layout: {
+        "line-cap": "round",
+        "line-join": "round"
+      }
+    },
+    map.getLayer(ROUTE_LAYER_ID) ? ROUTE_LAYER_ID : map.getLayer(RESTAURANT_TOWER_LAYER_ID) ? RESTAURANT_TOWER_LAYER_ID : undefined
+  );
+
+  map.addLayer(
+    {
+      id: ROUTE_LAYER_ID,
+      type: "line",
+      source: ROUTE_SOURCE_ID,
+      paint: {
+        "line-color": routeTone(routeSummary.trafficStatus),
+        "line-width": 6,
+        "line-opacity": 0.9
+      },
+      layout: {
+        "line-cap": "round",
+        "line-join": "round"
+      }
+    },
+    map.getLayer(RESTAURANT_TOWER_LAYER_ID) ? RESTAURANT_TOWER_LAYER_ID : undefined
+  );
 }
 
 function clearRouteLine(map: MapLibreMap): void {
+  if (map.getLayer(ROUTE_CONNECTOR_LAYER_ID)) {
+    map.removeLayer(ROUTE_CONNECTOR_LAYER_ID);
+  }
   if (map.getLayer(ROUTE_LAYER_ID)) {
     map.removeLayer(ROUTE_LAYER_ID);
+  }
+  if (map.getSource(ROUTE_CONNECTOR_SOURCE_ID)) {
+    map.removeSource(ROUTE_CONNECTOR_SOURCE_ID);
   }
   if (map.getSource(ROUTE_SOURCE_ID)) {
     map.removeSource(ROUTE_SOURCE_ID);
@@ -319,6 +734,18 @@ function getLeftOcclusion(mapRect: DOMRect, elementId: string): number {
   return Math.max(0, Math.min(rect.right, mapRect.right) - mapRect.left);
 }
 
+function getRightOcclusion(mapRect: DOMRect, elementId: string): number {
+  const overlay = document.getElementById(elementId);
+  if (!overlay) {
+    return 0;
+  }
+  const rect = overlay.getBoundingClientRect();
+  if (!hasOverlap(mapRect, rect)) {
+    return 0;
+  }
+  return Math.max(0, mapRect.right - Math.max(rect.left, mapRect.left));
+}
+
 function getBottomOcclusion(mapRect: DOMRect, elementId: string): number {
   const overlay = document.getElementById(elementId);
   if (!overlay) {
@@ -352,9 +779,11 @@ function fitRouteBounds(map: MapLibreMap, coordinates: Coordinates[]): void {
   const isDesktop = width >= 1024;
   const searchOcclusion = getTopOcclusion(mapRect, "location-search-overlay");
   const panelOcclusion = isDesktop ? getLeftOcclusion(mapRect, "restaurant-panel") : 0;
+  const detailOcclusion = isDesktop ? getRightOcclusion(mapRect, "restaurant-detail-panel") : 0;
   const mobileSheetOcclusion = isDesktop ? 0 : getBottomOcclusion(mapRect, "mobile-sheet-panel");
   const boundaryTop = Math.max(0, searchOcclusion);
   const boundaryLeft = Math.max(0, panelOcclusion);
+  const boundaryRight = Math.max(0, detailOcclusion);
 
   const padding = {
     // Hard boundaries requested by product behavior:
@@ -363,7 +792,7 @@ function fitRouteBounds(map: MapLibreMap, coordinates: Coordinates[]): void {
     top: isDesktop
       ? Math.max(16, boundaryTop + SELECTED_CARD_TOP_OVERHANG_PX)
       : Math.max(90, boundaryTop + SELECTED_CARD_TOP_OVERHANG_PX),
-    right: Math.max(24, Math.round(width * 0.06)),
+    right: isDesktop ? Math.max(32, boundaryRight + 42) : Math.max(24, Math.round(width * 0.06)),
     bottom: isDesktop ? Math.max(56, Math.round(height * 0.12)) : Math.max(128, mobileSheetOcclusion + 28),
     left: isDesktop
       ? Math.max(24, boundaryLeft + SELECTED_CARD_LEFT_OVERHANG_PX)
@@ -418,10 +847,10 @@ function addBuildingExtrusionLayer(map: MapLibreMap): void {
       "source-layer": candidate.sourceLayer,
       minzoom: 15,
       paint: {
-        "fill-extrusion-color": "#DCE2EB",
+        "fill-extrusion-color": "#C8D7E6",
         "fill-extrusion-height": ["number", ["get", "render_height"], ["get", "height"], 0],
         "fill-extrusion-base": ["number", ["get", "render_min_height"], ["get", "min_height"], 0],
-        "fill-extrusion-opacity": 0.8
+        "fill-extrusion-opacity": 0.82
       }
     },
     candidate.beforeLayerId
@@ -459,14 +888,38 @@ function applyMapMode(map: MapLibreMap, is3D: boolean): void {
   if (custom3DLayer) {
     map.setLayoutProperty(BUILDING_EXTRUSION_LAYER_ID, "visibility", is3D ? "visible" : "none");
   }
+
+  if (map.getLayer(RESTAURANT_TOWER_LAYER_ID)) {
+    map.setLayoutProperty(RESTAURANT_TOWER_LAYER_ID, "visibility", is3D ? "visible" : "none");
+  }
+  if (map.getLayer(RESTAURANT_SELECTED_TOWER_LAYER_ID)) {
+    map.setLayoutProperty(RESTAURANT_SELECTED_TOWER_LAYER_ID, "visibility", is3D ? "visible" : "none");
+  }
+  if (map.getLayer(RESTAURANT_SELECTED_TOWER_STROKE_LAYER_ID)) {
+    map.setLayoutProperty(RESTAURANT_SELECTED_TOWER_STROKE_LAYER_ID, "visibility", is3D ? "visible" : "none");
+  }
+  if (map.getLayer(RESTAURANT_TOWER_SHINE_LAYER_ID)) {
+    map.setLayoutProperty(RESTAURANT_TOWER_SHINE_LAYER_ID, "visibility", is3D ? "visible" : "none");
+  }
+  if (map.getLayer(RESTAURANT_SELECTED_TOWER_SHINE_LAYER_ID)) {
+    map.setLayoutProperty(RESTAURANT_SELECTED_TOWER_SHINE_LAYER_ID, "visibility", is3D ? "visible" : "none");
+  }
+  if (map.getLayer(RESTAURANT_HALO_LAYER_ID)) {
+    map.setLayoutProperty(RESTAURANT_HALO_LAYER_ID, "visibility", "none");
+  }
+  if (map.getLayer(RESTAURANT_SELECTED_DOT_SHADOW_LAYER_ID)) {
+    map.setLayoutProperty(RESTAURANT_SELECTED_DOT_SHADOW_LAYER_ID, "visibility", is3D ? "none" : "visible");
+  }
+  if (map.getLayer(RESTAURANT_DOT_LAYER_ID)) {
+    map.setLayoutProperty(RESTAURANT_DOT_LAYER_ID, "visibility", is3D ? "none" : "visible");
+  }
 }
 
-function markerNode(restaurant: RestaurantWithPrediction, selectedRestaurantId: string | null): HTMLDivElement {
+function markerNode(restaurant: RestaurantWithPrediction, selectedRestaurantId: string | null, showLabels: boolean): HTMLDivElement {
   const isSelected = restaurant.id === selectedRestaurantId;
+  const isDimmed = selectedRestaurantId !== null && !isSelected;
   const ordersAhead = ordersAheadValue(restaurant);
-  const ordersAheadLabel = formatOrdersAheadRange(restaurant);
-  const tone = busynessTone(restaurant.prediction.busynessLevel);
-  const barHeight = ordersBarHeight(ordersAhead);
+  const tone = restaurantTone(restaurant);
   const node = document.createElement("div");
   node.style.position = "relative";
   node.style.width = "0";
@@ -474,118 +927,20 @@ function markerNode(restaurant: RestaurantWithPrediction, selectedRestaurantId: 
   node.style.cursor = "pointer";
   node.style.fontFamily = "system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif";
   node.style.zIndex = isSelected ? "3" : "1";
+  node.style.opacity = isDimmed ? "0.28" : "1";
+  node.style.filter = isDimmed ? "grayscale(0.85) saturate(0.35)" : isSelected ? "saturate(1.25)" : "none";
 
-  const connector = divWithStyles({
-    position: "absolute",
-    left: "0",
-    top: "-29px",
-    width: "1px",
-    height: "21px",
-    background: "rgba(59,61,69,0.32)",
-    transform: "translateX(-50%)",
-    pointerEvents: "none"
-  });
+  const countLabel = showLabels
+    ? `<div style="position:absolute;left:0;top:-46px;transform:translateX(-50%);display:grid;place-items:center;width:${isSelected ? 34 : 28}px;height:${isSelected ? 34 : 28}px;border-radius:999px;background:#fff;color:#0f172a;font-size:${isSelected ? 14 : 12}px;font-weight:900;box-shadow:${isSelected ? `0 0 0 3px ${tone}, 0 12px 24px rgba(15,23,42,.18)` : "0 7px 16px rgba(15,23,42,.14)"};pointer-events:none;">${ordersAhead}</div>`
+    : "";
+  const nameLabel = showLabels
+    ? `<div style="position:absolute;left:0;top:12px;transform:translateX(-50%);max-width:${isSelected ? 138 : 112}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:${isSelected ? `2px solid ${tone}` : "1px solid rgba(178,182,189,.35)"};border-radius:999px;background:rgba(255,255,255,.94);box-shadow:0 5px 14px rgba(15,23,42,.12);padding:${isSelected ? "7px 10px" : "5px 8px"};font-size:${isSelected ? 12 : 10}px;font-weight:900;line-height:1;color:#111827;pointer-events:auto;">${restaurant.name}</div>`
+    : "";
 
-  const anchor = divWithStyles({
-    position: "absolute",
-    left: "0",
-    top: "0",
-    width: "15px",
-    height: "15px",
-    borderRadius: "9999px",
-    border: "3px solid #ffffff",
-    background: tone,
-    boxShadow: "0 1px 1px rgba(97,104,117,0.05), 0 2px 2px rgba(97,104,117,0.05)",
-    transform: "translate(-50%, -50%)",
-    pointerEvents: "auto"
-  });
-
-  const card = divWithStyles({
-    position: "absolute",
-    left: isSelected ? "-101px" : "-70px",
-    bottom: "29px",
-    width: isSelected ? "202px" : "140px",
-    display: "grid",
-    gridTemplateColumns: isSelected ? "1fr 34px" : "1fr 28px",
-    gap: isSelected ? "10px" : "8px",
-    alignItems: "end",
-    minHeight: isSelected ? "94px" : "74px",
-    padding: isSelected ? "12px 12px 11px 14px" : "9px 9px 8px 10px",
-    border: isSelected ? `3px solid ${SELECTED_MARKER_BORDER_COLOR}` : "1px solid rgba(178,182,189,0.4)",
-    borderRadius: "5px",
-    background: "#ffffff",
-    boxShadow: isSelected
-      ? "0 1px 1px rgba(97,104,117,0.08), 0 3px 8px rgba(59,61,69,0.16)"
-      : "0 1px 1px rgba(97,104,117,0.05), 0 2px 2px rgba(97,104,117,0.05)",
-    outline: "none",
-    pointerEvents: "auto"
-  });
-
-  const content = divWithStyles({ minWidth: "0" });
-  const name = divWithStyles({
-    maxWidth: isSelected ? "132px" : "98px",
-    overflow: "hidden",
-    color: "#000000",
-    fontSize: isSelected ? "14px" : "12px",
-    fontWeight: "700",
-    lineHeight: "1.18",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap"
-  });
-  name.textContent = restaurant.name;
-
-  const orders = divWithStyles({
-    marginTop: isSelected ? "7px" : "5px",
-    color: "#3b3d45",
-    fontSize: isSelected ? "15px" : "11px",
-    fontWeight: "800",
-    lineHeight: "1.15",
-    whiteSpace: "nowrap"
-  });
-  orders.textContent = ordersAheadLabel;
-
-  const status = divWithStyles({
-    display: "inline-flex",
-    alignItems: "center",
-    gap: "4px",
-    marginTop: isSelected ? "7px" : "5px",
-    color: "#656a76",
-    fontSize: "9px",
-    fontWeight: "700",
-    letterSpacing: "1.1px",
-    lineHeight: "1",
-    textTransform: "uppercase"
-  });
-  const statusSwatch = divWithStyles({
-    width: "6px",
-    height: "6px",
-    borderRadius: "2px",
-    background: tone
-  });
-  status.append(statusSwatch, formatBusynessLevel(restaurant.prediction.busynessLevel));
-
-  const barTrack = divWithStyles({
-    display: "flex",
-    alignItems: "end",
-    justifyContent: "center",
-    width: isSelected ? "34px" : "28px",
-    height: isSelected ? "72px" : "62px",
-    borderRadius: "4px",
-    background: "#f1f2f3",
-    border: "1px solid rgba(178,182,189,0.28)",
-    padding: "3px"
-  });
-  const bar = divWithStyles({
-    width: isSelected ? "24px" : "18px",
-    height: `${isSelected ? Math.min(barHeight + 8, 68) : barHeight}px`,
-    borderRadius: "3px 3px 2px 2px",
-    background: tone
-  });
-
-  content.append(name, orders, status);
-  barTrack.append(bar);
-  card.append(content, barTrack);
-  node.append(connector, anchor, card);
+  node.innerHTML = `
+    ${countLabel}
+    ${nameLabel}
+  `;
   return node;
 }
 
@@ -593,7 +948,7 @@ function userLocationMarkerNode(): HTMLDivElement {
   const node = document.createElement("div");
   node.style.width = "38px";
   node.style.height = "50px";
-  node.style.cursor = "grab";
+  node.style.cursor = "pointer";
   node.style.filter = "drop-shadow(0 5px 8px rgba(15,23,42,0.35))";
   node.style.zIndex = "2";
   node.innerHTML = `
@@ -617,19 +972,103 @@ export function MapView({
   center,
   restaurants,
   selectedRestaurantId,
-  routeCoordinates,
+  routeSummary,
+  daypart,
+  showLabels,
   onSelectRestaurant,
-  onLocationChange
+  onLocationChange,
+  onSelectedMarkerAnchorChange
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const userMarkerRef = useRef<MapLibreMarker | null>(null);
   const markersRef = useRef<MapLibreMarker[]>([]);
+  const onSelectRestaurantRef = useRef(onSelectRestaurant);
+  const onLocationChangeRef = useRef(onLocationChange);
+  const restaurantsRef = useRef(restaurants);
+  const selectedRestaurantIdRef = useRef(selectedRestaurantId);
+  const routeSummaryRef = useRef(routeSummary);
   const [is3D, setIs3D] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
   const styleUrl = getTomTomStyleUrl();
   const controlButtonClass =
     "flex h-10 w-10 items-center justify-center text-sm font-medium text-[#3b3d45] transition hover:bg-[#f1f2f3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#2264d6]";
+
+  useEffect(() => {
+    onSelectRestaurantRef.current = onSelectRestaurant;
+  }, [onSelectRestaurant]);
+
+  useEffect(() => {
+    onLocationChangeRef.current = onLocationChange;
+  }, [onLocationChange]);
+
+  useEffect(() => {
+    restaurantsRef.current = restaurants;
+  }, [restaurants]);
+
+  useEffect(() => {
+    selectedRestaurantIdRef.current = selectedRestaurantId;
+  }, [selectedRestaurantId]);
+
+  useEffect(() => {
+    routeSummaryRef.current = routeSummary;
+  }, [routeSummary]);
+
+  const updateSelectedAnchorFor = (
+    map: MapLibreMap,
+    restaurantList: RestaurantWithPrediction[],
+    restaurantId: string | null
+  ) => {
+    if (!restaurantId) {
+      onSelectedMarkerAnchorChange(null);
+      return;
+    }
+    const selectedRestaurant = restaurantList.find((restaurant) => restaurant.id === restaurantId);
+    if (!selectedRestaurant) {
+      onSelectedMarkerAnchorChange(null);
+      return;
+    }
+    const point = map.project([selectedRestaurant.position.lng, selectedRestaurant.position.lat]);
+    onSelectedMarkerAnchorChange({ x: point.x, y: point.y });
+  };
+
+  const updateSelectedAnchor = () => {
+    const map = mapRef.current;
+    if (!map) {
+      return;
+    }
+    updateSelectedAnchorFor(map, restaurantsRef.current, selectedRestaurantIdRef.current);
+  };
+
+  const syncSelectionAcrossMapMode = (nextIs3D: boolean) => {
+    const map = mapRef.current;
+    if (!map) {
+      return;
+    }
+    const currentRestaurants = restaurantsRef.current;
+    const currentSelectedId = selectedRestaurantIdRef.current;
+    const currentRoute = routeSummaryRef.current;
+    const currentSelectedRestaurant = currentSelectedId
+      ? currentRestaurants.find((restaurant) => restaurant.id === currentSelectedId)
+      : null;
+
+    applyMapMode(map, nextIs3D);
+    updateRestaurantLayers(map, currentRestaurants, currentSelectedId, nextIs3D);
+    if (currentSelectedRestaurant && currentRoute && currentRoute.coordinates.length >= 2) {
+      updateRouteLine(map, currentRoute, center, currentSelectedRestaurant.position);
+    } else {
+      clearRouteLine(map);
+    }
+    updateSelectedAnchorFor(map, currentRestaurants, currentSelectedId);
+  };
+
+  const handleMapModeToggle = () => {
+    setIs3D((previousMode) => {
+      const nextMode = !previousMode;
+      window.requestAnimationFrame(() => syncSelectionAcrossMapMode(nextMode));
+      return nextMode;
+    });
+  };
 
   useEffect(() => {
     if (!containerRef.current || !styleUrl || mapRef.current) {
@@ -663,26 +1102,36 @@ export function MapView({
     const userMarkerElement = userLocationMarkerNode();
     const userMarker = new maplibregl.Marker({
       element: userMarkerElement,
-      draggable: true,
+      draggable: false,
       anchor: "bottom"
     })
       .setLngLat([center.lng, center.lat])
       .addTo(map);
 
-    userMarker.on("dragstart", () => {
-      userMarkerElement.style.cursor = "grabbing";
-    });
-
-    userMarker.on("dragend", () => {
-      userMarkerElement.style.cursor = "grab";
-      const nextCenter = userMarker.getLngLat();
-      onLocationChange({ lat: nextCenter.lat, lng: nextCenter.lng });
-    });
-
     userMarkerRef.current = userMarker;
+    const handleMapClick = (event: maplibregl.MapMouseEvent) => {
+      const clickableLayers = [
+        RESTAURANT_SELECTED_TOWER_LAYER_ID,
+        RESTAURANT_SELECTED_TOWER_STROKE_LAYER_ID,
+        RESTAURANT_TOWER_LAYER_ID,
+        RESTAURANT_SELECTED_DOT_SHADOW_LAYER_ID,
+        RESTAURANT_DOT_LAYER_ID
+      ].filter((layerId) => map.getLayer(layerId));
+      if (clickableLayers.length > 0) {
+        const features = map.queryRenderedFeatures(event.point, { layers: clickableLayers });
+        const restaurantId = features.find((feature) => typeof feature.properties?.restaurantId === "string")?.properties?.restaurantId;
+        if (typeof restaurantId === "string") {
+          onSelectRestaurantRef.current(restaurantId);
+          return;
+        }
+      }
+      onLocationChangeRef.current({ lat: event.lngLat.lat, lng: event.lngLat.lng });
+    };
+    map.on("click", handleMapClick);
 
     return () => {
       clearRouteLine(map);
+      map.off("click", handleMapClick);
       userMarker.remove();
       userMarkerRef.current = null;
       markersRef.current.forEach((marker) => marker.remove());
@@ -710,23 +1159,40 @@ export function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) {
+      onSelectedMarkerAnchorChange(null);
       return;
     }
+
+    updateSelectedAnchor();
+    map.on("move", updateSelectedAnchor);
+    map.on("zoom", updateSelectedAnchor);
+    return () => {
+      map.off("move", updateSelectedAnchor);
+      map.off("zoom", updateSelectedAnchor);
+    };
+  }, [restaurants, selectedRestaurantId]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) {
+      return;
+    }
+
+    const syncRestaurants = () => {
+      updateRestaurantLayers(map, restaurants, selectedRestaurantId, is3D);
+    };
 
     if (map.isStyleLoaded()) {
       applyMapMode(map, is3D);
+      syncRestaurants();
       return;
     }
 
-    map.once("load", () => applyMapMode(map, is3D));
-  }, [is3D]);
-
-  useEffect(() => {
-    if (!selectedRestaurantId) {
-      return;
-    }
-    setIs3D(false);
-  }, [selectedRestaurantId]);
+    map.once("load", () => {
+      applyMapMode(map, is3D);
+      syncRestaurants();
+    });
+  }, [is3D, restaurants, selectedRestaurantId]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -735,9 +1201,12 @@ export function MapView({
     }
 
     const syncRoute = () => {
-      if (routeCoordinates.length >= 2) {
-        updateRouteLine(map, routeCoordinates);
-        fitRouteBounds(map, routeCoordinates);
+      const selectedRestaurant = selectedRestaurantId
+        ? restaurants.find((restaurant) => restaurant.id === selectedRestaurantId)
+        : null;
+      if (selectedRestaurant && routeSummary && routeSummary.coordinates.length >= 2) {
+        updateRouteLine(map, routeSummary, center, selectedRestaurant.position);
+        fitRouteBounds(map, routeSummary.coordinates);
       } else {
         clearRouteLine(map);
       }
@@ -749,7 +1218,7 @@ export function MapView({
     }
 
     map.once("load", syncRoute);
-  }, [routeCoordinates]);
+  }, [center, restaurants, routeSummary, selectedRestaurantId]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -760,26 +1229,30 @@ export function MapView({
     markersRef.current.forEach((marker) => marker.remove());
     markersRef.current = [];
 
-    for (const restaurant of restaurants) {
-      const el = markerNode(restaurant, selectedRestaurantId);
-      el.addEventListener("click", () => onSelectRestaurant(restaurant.id));
+    if (map.isStyleLoaded()) {
+      updateRestaurantLayers(map, restaurants, selectedRestaurantId, is3D);
+    }
 
-      const popupHtml = `
-        <div style="font-size:12px;line-height:1.4;">
-          <div style="font-weight:700;">${restaurant.name}</div>
-          <div>${restaurant.category}</div>
-          <div>Wait: ${restaurant.prediction.waitTimeRange[0]}-${restaurant.prediction.waitTimeRange[1]} min</div>
-        </div>
-      `;
+    if (is3D) {
+      updateSelectedAnchor();
+      return;
+    }
+
+    for (const restaurant of restaurants) {
+      const el = markerNode(restaurant, selectedRestaurantId, showLabels);
+      el.addEventListener("click", (event) => {
+        event.stopPropagation();
+        onSelectRestaurant(restaurant.id);
+      });
 
       const marker = new maplibregl.Marker({ element: el, anchor: "center" })
         .setLngLat([restaurant.position.lng, restaurant.position.lat])
-        .setPopup(new maplibregl.Popup({ offset: 15 }).setHTML(popupHtml))
         .addTo(map);
 
       markersRef.current.push(marker);
     }
-  }, [onSelectRestaurant, restaurants, selectedRestaurantId]);
+    updateSelectedAnchor();
+  }, [is3D, onSelectRestaurant, restaurants, selectedRestaurantId, showLabels]);
 
   const recenterToCurrentLocation = () => {
     if (isLocating || !("geolocation" in navigator)) {
@@ -817,21 +1290,17 @@ export function MapView({
     );
   };
 
-  if (!styleUrl) {
-    return (
-      <div className="flex h-full w-full items-center justify-center bg-slate-100 text-sm text-slate-600">
-        Missing VITE_TOMTOM_STYLE_URL
-      </div>
-    );
-  }
-
-    return (
-    <div className="relative h-full w-full">
+  return (
+    <div className={`map-shell map-shell--${daypart} relative h-full w-full`}>
       <div
         ref={containerRef}
         className="h-full w-full [&_.maplibregl-ctrl-group]:hidden [&_.maplibregl-ctrl-top-right]:hidden [&_.maplibregl-ctrl-bottom-right]:hidden"
       />
-      <div className="absolute right-3 bottom-24 lg:bottom-6 flex flex-col overflow-hidden rounded-[5px] border border-[rgba(178,182,189,0.4)] bg-white shadow-[0_1px_1px_rgba(97,104,117,0.05),0_2px_2px_rgba(97,104,117,0.05)]">
+      <div
+        className="absolute right-3 bottom-24 lg:bottom-6 flex flex-col overflow-hidden rounded-[5px] border border-[rgba(178,182,189,0.4)] bg-white shadow-[0_1px_1px_rgba(97,104,117,0.05),0_2px_2px_rgba(97,104,117,0.05)]"
+        onClick={(event) => event.stopPropagation()}
+        onPointerDown={(event) => event.stopPropagation()}
+      >
         <button
           type="button"
           aria-label="Recenter to current location"
@@ -872,7 +1341,7 @@ export function MapView({
         <button
           type="button"
           aria-label={is3D ? "Switch to 2D" : "Switch to 3D"}
-          onClick={() => setIs3D((prev) => !prev)}
+          onClick={handleMapModeToggle}
           className={`${controlButtonClass} border-t border-[rgba(178,182,189,0.4)]`}
         >
           {is3D ? "2D" : "3D"}

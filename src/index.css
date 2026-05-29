@@ -17,11 +17,36 @@ body,
   margin: 0;
 }
 
-.weather-overlay {
+.map-shell::after {
   position: absolute;
   inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  content: "";
+  mix-blend-mode: multiply;
+}
+
+.map-shell--day::after {
+  background: linear-gradient(180deg, rgba(125, 211, 252, 0.18), rgba(255, 255, 255, 0.02) 44%, rgba(255, 255, 255, 0));
+}
+
+.map-shell--evening::after {
+  background: linear-gradient(180deg, rgba(251, 146, 60, 0.18), rgba(244, 114, 182, 0.07) 42%, rgba(255, 255, 255, 0));
+}
+
+.map-shell--night::after {
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.24), rgba(30, 64, 175, 0.08) 48%, rgba(255, 255, 255, 0));
+}
+
+.weather-overlay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 30%;
   pointer-events: none;
   overflow: hidden;
+  z-index: 10;
 }
 
 .weather-overlay > * {
@@ -34,45 +59,53 @@ body,
   opacity: 0;
 }
 
-.weather-overlay__cloud {
-  width: clamp(170px, 30vw, 360px);
-  height: clamp(70px, 12vw, 130px);
-  border-radius: 9999px;
-  opacity: 0;
-  background:
-    radial-gradient(circle at 24% 54%, rgba(255, 255, 255, 0.72) 0 26%, transparent 27%),
-    radial-gradient(circle at 46% 36%, rgba(255, 255, 255, 0.82) 0 32%, transparent 33%),
-    radial-gradient(circle at 68% 56%, rgba(255, 255, 255, 0.68) 0 27%, transparent 28%),
-    linear-gradient(90deg, rgba(203, 213, 225, 0), rgba(203, 213, 225, 0.58), rgba(203, 213, 225, 0));
-  filter: drop-shadow(0 10px 22px rgba(15, 23, 42, 0.18)) blur(0.8px);
-}
-
-.weather-overlay__cloud--one {
-  left: 12vw;
-  top: 14vh;
-}
-
-.weather-overlay__cloud--two {
-  right: 8vw;
-  top: 28vh;
-  width: clamp(130px, 23vw, 280px);
-  height: clamp(54px, 9vw, 102px);
-}
-
 .weather-overlay__rain,
+.weather-overlay__droplets,
+.weather-overlay__storm-clouds,
 .weather-overlay__lightning {
   inset: -20%;
   opacity: 0;
 }
 
+.weather-overlay__storm-clouds {
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 24% 18%, rgba(15, 23, 42, 0.24) 0 18%, transparent 43%),
+    radial-gradient(ellipse at 62% 8%, rgba(15, 23, 42, 0.34) 0 24%, transparent 48%),
+    radial-gradient(ellipse at 88% 20%, rgba(51, 65, 85, 0.18) 0 18%, transparent 44%),
+    linear-gradient(180deg, rgba(15, 23, 42, 0.2), rgba(15, 23, 42, 0.07) 54%, rgba(15, 23, 42, 0));
+  filter: blur(10px);
+}
+
+.weather-overlay__droplets {
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 12% 20%, rgba(255, 255, 255, 0.46) 0 1.5px, rgba(255, 255, 255, 0.16) 2px 3px, transparent 4px),
+    radial-gradient(ellipse at 24% 52%, rgba(255, 255, 255, 0.36) 0 1px, rgba(255, 255, 255, 0.12) 2px 3px, transparent 4px),
+    radial-gradient(ellipse at 44% 24%, rgba(255, 255, 255, 0.4) 0 1.5px, rgba(255, 255, 255, 0.12) 2px 4px, transparent 5px),
+    radial-gradient(ellipse at 66% 46%, rgba(255, 255, 255, 0.38) 0 1px, rgba(255, 255, 255, 0.12) 2px 3px, transparent 4px),
+    radial-gradient(ellipse at 82% 18%, rgba(255, 255, 255, 0.42) 0 1.5px, rgba(255, 255, 255, 0.14) 2px 4px, transparent 5px);
+  background-size: 96px 84px, 118px 94px, 142px 112px, 104px 96px, 128px 108px;
+  mask-image: linear-gradient(180deg, black 0%, black 58%, transparent 100%);
+  filter: blur(0.15px);
+}
+
 .weather-overlay__rain {
-  background-image: repeating-linear-gradient(
-    105deg,
-    rgba(14, 116, 144, 0) 0 72px,
-    rgba(14, 116, 144, 0.22) 73px 74px,
-    rgba(14, 116, 144, 0) 75px 160px
-  );
-  transform: rotate(0deg);
+  background-image:
+    repeating-linear-gradient(
+      104deg,
+      transparent 0 44px,
+      rgba(226, 232, 240, 0.3) 45px 46px,
+      transparent 47px 116px
+    ),
+    repeating-linear-gradient(
+      104deg,
+      transparent 0 86px,
+      rgba(14, 116, 144, 0.18) 87px 88px,
+      transparent 89px 190px
+    );
+  mask-image: linear-gradient(180deg, black 0%, black 52%, transparent 100%);
+  transform: skewX(-6deg);
 }
 
 .weather-overlay__rain--far {
@@ -85,7 +118,7 @@ body,
 }
 
 .weather-overlay__lightning {
-  top: clamp(150px, 25vh, 260px);
+  top: clamp(58px, 11vh, 120px);
   right: clamp(48px, 15vw, 220px);
   bottom: auto;
   left: auto;
@@ -99,6 +132,21 @@ body,
   filter: blur(1.4px) drop-shadow(0 0 18px rgba(250, 204, 21, 0.72));
 }
 
+.weather-overlay--day .weather-overlay__sky {
+  opacity: 1;
+  background: linear-gradient(180deg, rgba(250, 204, 21, 0.07), rgba(255, 255, 255, 0));
+}
+
+.weather-overlay--evening .weather-overlay__sky {
+  opacity: 1;
+  background: linear-gradient(180deg, rgba(251, 113, 133, 0.1), rgba(251, 146, 60, 0.05), rgba(255, 255, 255, 0));
+}
+
+.weather-overlay--night .weather-overlay__sky {
+  opacity: 1;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.16), rgba(30, 41, 59, 0.05), rgba(255, 255, 255, 0));
+}
+
 .weather-overlay--cloudy .weather-overlay__sky,
 .weather-overlay--drizzle .weather-overlay__sky,
 .weather-overlay--rain .weather-overlay__sky,
@@ -107,41 +155,74 @@ body,
 }
 
 .weather-overlay--cloudy .weather-overlay__sky {
-  background: linear-gradient(180deg, rgba(148, 163, 184, 0.12), rgba(255, 255, 255, 0));
+  background: linear-gradient(180deg, rgba(148, 163, 184, 0.13), rgba(255, 255, 255, 0));
 }
 
 .weather-overlay--drizzle .weather-overlay__sky,
 .weather-overlay--rain .weather-overlay__sky {
-  background: linear-gradient(180deg, rgba(15, 23, 42, 0.12), rgba(15, 23, 42, 0));
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.22), rgba(30, 41, 59, 0.08) 58%, rgba(15, 23, 42, 0));
 }
 
 .weather-overlay--thunderstorm .weather-overlay__sky {
-  background: linear-gradient(180deg, rgba(15, 23, 42, 0.24), rgba(30, 41, 59, 0.07));
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.22), rgba(30, 41, 59, 0.05));
 }
 
-.weather-overlay--cloudy .weather-overlay__cloud,
-.weather-overlay--drizzle .weather-overlay__cloud,
-.weather-overlay--rain .weather-overlay__cloud,
-.weather-overlay--thunderstorm .weather-overlay__cloud {
-  opacity: 0.82;
-  animation: weather-cloud-drift 18s ease-in-out infinite alternate;
+.weather-overlay--cloudy.weather-overlay--day .weather-overlay__sky,
+.weather-overlay--drizzle.weather-overlay--day .weather-overlay__sky,
+.weather-overlay--rain.weather-overlay--day .weather-overlay__sky,
+.weather-overlay--thunderstorm.weather-overlay--day .weather-overlay__sky {
+  background: linear-gradient(180deg, rgba(250, 204, 21, 0.08), rgba(148, 163, 184, 0.08), rgba(255, 255, 255, 0));
+}
+
+.weather-overlay--cloudy.weather-overlay--evening .weather-overlay__sky,
+.weather-overlay--drizzle.weather-overlay--evening .weather-overlay__sky,
+.weather-overlay--rain.weather-overlay--evening .weather-overlay__sky,
+.weather-overlay--thunderstorm.weather-overlay--evening .weather-overlay__sky {
+  background: linear-gradient(180deg, rgba(251, 113, 133, 0.12), rgba(15, 23, 42, 0.08), rgba(255, 255, 255, 0));
+}
+
+.weather-overlay--cloudy.weather-overlay--night .weather-overlay__sky,
+.weather-overlay--drizzle.weather-overlay--night .weather-overlay__sky,
+.weather-overlay--rain.weather-overlay--night .weather-overlay__sky,
+.weather-overlay--thunderstorm.weather-overlay--night .weather-overlay__sky {
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.23), rgba(30, 41, 59, 0.08), rgba(255, 255, 255, 0));
+}
+
+.weather-overlay--rain .weather-overlay__storm-clouds,
+.weather-overlay--thunderstorm .weather-overlay__storm-clouds {
+  opacity: 0.24;
+}
+
+.weather-overlay--drizzle .weather-overlay__storm-clouds {
+  opacity: 0.12;
+}
+
+.weather-overlay--rain .weather-overlay__droplets,
+.weather-overlay--thunderstorm .weather-overlay__droplets {
+  opacity: 0.18;
+  animation: weather-droplet-shift 9s linear infinite;
+}
+
+.weather-overlay--drizzle .weather-overlay__droplets {
+  opacity: 0.1;
+  animation: weather-droplet-shift 13s linear infinite;
 }
 
 .weather-overlay--rain .weather-overlay__rain--near,
 .weather-overlay--thunderstorm .weather-overlay__rain--near {
-  opacity: 0.26;
-  animation: weather-rain-fall 1.8s linear infinite;
+  opacity: 0.14;
+  animation: weather-rain-fall 1.35s linear infinite;
 }
 
 .weather-overlay--rain .weather-overlay__rain--far,
 .weather-overlay--drizzle .weather-overlay__rain--far,
 .weather-overlay--thunderstorm .weather-overlay__rain--far {
-  opacity: 0.13;
-  animation: weather-rain-fall 2.5s linear infinite;
+  opacity: 0.08;
+  animation: weather-rain-fall 2.1s linear infinite;
 }
 
 .weather-overlay--drizzle .weather-overlay__rain--near {
-  opacity: 0.11;
+  opacity: 0.07;
   animation: weather-rain-fall 3s linear infinite;
 }
 
@@ -149,21 +230,21 @@ body,
   animation: weather-lightning 3.8s ease-in-out infinite;
 }
 
-@keyframes weather-cloud-drift {
-  from {
-    transform: translateX(-12px);
-  }
-  to {
-    transform: translateX(18px);
-  }
-}
-
 @keyframes weather-rain-fall {
   from {
     background-position: 0 0;
   }
   to {
-    background-position: -170px 230px;
+    background-position: -130px 220px;
+  }
+}
+
+@keyframes weather-droplet-shift {
+  from {
+    background-position: 0 0, 0 0, 0 0, 0 0, 0 0;
+  }
+  to {
+    background-position: 34px 72px, -28px 64px, 40px 84px, -36px 70px, 26px 62px;
   }
 }
 

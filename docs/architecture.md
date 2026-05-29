@@ -19,11 +19,11 @@ Browser
 
 1. `src/main.tsx` mounts the React app.
 2. `src/App.tsx` initializes location state and tries browser geolocation.
-3. Restaurant, weather, and traffic effects run whenever the map center changes.
-4. Route effect runs whenever center or selected restaurant changes.
+3. Restaurant and weather effects run whenever the map center changes.
+4. Route effect runs only when both a delivery location and selected restaurant exist.
 5. `src/services/*` modules call same-origin API routes or build predictions.
-6. `src/App.tsx` combines restaurants with predictions and selected-route coordinates.
-7. `src/components/MapView.tsx` renders the map, draggable center marker, restaurant markers, route line, and 2D/3D controls.
+6. `src/App.tsx` combines restaurants with predictions and selected-route summary state.
+7. `src/components/MapView.tsx` renders the map, click-selected delivery marker, 3D restaurant bars, route line, and 2D/3D controls.
 8. `src/components/RestaurantSheet.tsx` renders selectable restaurant cards.
 9. Weather and traffic context is displayed as supporting UI.
 
@@ -35,16 +35,17 @@ Browser
 | `src/App.tsx` | Top-level state, effects, search, selection, desktop/mobile layout. |
 | `src/types.ts` | Shared domain types for coordinates, restaurants, and predictions. |
 | `src/index.css` | Tailwind import, global layout reset, weather overlay animations. |
-| `src/components/MapView.tsx` | MapLibre setup, TomTom style handling, 2D/3D mode, markers, center circle. |
-| `src/components/RestaurantSheet.tsx` | Restaurant list and wait summary cards. |
+| `src/components/MapView.tsx` | MapLibre setup, TomTom style handling, 2D/3D mode, restaurant bars, selected focus state, route line, center circle. |
+| `src/components/RestaurantSheet.tsx` | Restaurant list cards with cuisine color, photo, orders, wait, and rating. |
+| `src/components/RestaurantDetailPanel.tsx` | Floating selected-restaurant detail panel with visual prediction, dishes, and route ETA. |
 | `src/components/PredictionSummary.tsx` | Reusable prediction summary component. Currently not mounted by `App.tsx`. |
 | `src/components/WeatherOverlay.tsx` | Visual weather effect overlay. |
-| `src/services/restaurantService.ts` | Foursquare restaurant search client and response normalization. |
+| `src/services/restaurantService.ts` | Google Places restaurant search client with Foursquare and demo fallbacks. |
 | `src/services/categoryImagePool.ts` | Category-based placeholder restaurant image URL selection with low-repeat hashing. |
 | `src/services/locationSearchService.ts` | TomTom location autocomplete client and normalization. |
 | `src/services/weatherService.ts` | Open-Meteo current weather client and weather-code mapping. |
 | `src/services/trafficService.ts` | TomTom traffic flow client and status mapping. |
-| `src/services/routingService.ts` | TomTom route client for start-to-destination path coordinates. |
+| `src/services/routingService.ts` | Google Routes traffic-aware route client with TomTom fallback. |
 | `src/services/predictionService.ts` | Rule-based wait-time and queue prediction model. |
 | `api/` | Vercel-compatible API handlers for external providers. |
 | `server/apiProxy.js` | Shared helper functions for API handlers. |

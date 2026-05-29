@@ -7,6 +7,8 @@ export type WeatherSnapshot = {
   summary: string;
   weatherCode: number;
   condition: WeatherCondition;
+  sunriseAt?: string;
+  sunsetAt?: string;
 };
 
 type OpenMeteoCurrent = {
@@ -16,6 +18,11 @@ type OpenMeteoCurrent = {
 
 type OpenMeteoResponse = {
   current?: OpenMeteoCurrent;
+  daily?: {
+    sunrise?: Array<string | null>;
+    sunset?: Array<string | null>;
+  };
+  utc_offset_seconds?: number;
 };
 
 function weatherSummary(code: number): string {
@@ -110,6 +117,8 @@ export async function fetchCurrentWeather(center: Coordinates): Promise<WeatherS
   url.searchParams.set("latitude", String(center.lat));
   url.searchParams.set("longitude", String(center.lng));
   url.searchParams.set("current", "temperature_2m,weather_code");
+  url.searchParams.set("daily", "sunrise,sunset");
+  url.searchParams.set("timezone", "auto");
 
   const response = await fetch(url);
   if (!response.ok) {
@@ -131,6 +140,25 @@ export async function fetchCurrentWeather(center: Coordinates): Promise<WeatherS
     temperatureC: Math.round(temperature),
     summary: weatherSummary(weatherCode),
     weatherCode,
-    condition: weatherCondition(weatherCode)
+    condition: weatherCondition(weatherCode),
+    sunriseAt: localDateTimeToIso(data.daily?.sunrise?.[0], data.utc_offset_seconds),
+    sunsetAt: localDateTimeToIso(data.daily?.sunset?.[0], data.utc_offset_seconds)
   };
+}
+
+function localDateTimeToIso(value: string | null | undefined, utcOffsetSeconds = 0): string | undefined {
+  if (!value) {
+    return undefined;
+  }
+
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  if (!match) {
+    return undefined;
+  }
+
+  const [, year, month, day, hour, minute] = match;
+  const utcMs =
+    Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute)) -
+    utcOffsetSeconds * 1000;
+  return new Date(utcMs).toISOString();
 }

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "enrich:auckland:google": "node scripts/enrich-auckland-restaurants-from-google.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
